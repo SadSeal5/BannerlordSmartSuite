@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>BannerlordSmartSuite.SmartSteward</AssemblyName>
+    <RootNamespace>BannerlordSmartSuite.SmartSteward</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BannerlordSmartSuite.Core\BannerlordSmartSuite.Core.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemGroup>
+</Project>

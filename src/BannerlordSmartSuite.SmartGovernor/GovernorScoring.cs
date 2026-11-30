@@ -1,0 +1,147 @@
+using System;
+
+namespace BannerlordSmartSuite.SmartGovernor
+{
+    public enum ClanPartyRoleKind
+    {
+        Scout,
+        Quartermaster,
+        Surgeon,
+        Engineer
+    }
+
+    public readonly struct GovernorCandidateInput
+    {
+        public int Steward { get; }
+        public int Engineering { get; }
+        public int Leadership { get; }
+        public int Trade { get; }
+        public int Medicine { get; }
+        public bool CultureMatches { get; }
+        public float TownLoyalty { get; }
+        public float TownFoodStocks { get; }
+        public float TownFoodChange { get; }
+        public bool HasActiveConstruction { get; }
+        public int LoyaltyPerkCount { get; }
+        public int FoodPerkCount { get; }
+        public int ConstructionPerkCount { get; }
+        public int ProsperityPerkCount { get; }
+
+        public GovernorCandidateInput(
+            int steward = 0,
+            int engineering = 0,
+            int leadership = 0,
+            int trade = 0,
+            int medicine = 0,
+            bool cultureMatches = false,
+            float townLoyalty = 50f,
+            float townFoodStocks = 50f,
+            float townFoodChange = 0f,
+            bool hasActiveConstruction = false,
+            int loyaltyPerkCount = 0,
+            int foodPerkCount = 0,
+            int constructionPerkCount = 0,
+            int prosperityPerkCount = 0)
+        {
+            Steward = steward;
+            Engineering = engineering;
+            Leadership = leadership;
+            Trade = trade;
+            Medicine = medicine;
+            CultureMatches = cultureMatches;
+            TownLoyalty = townLoyalty;
+            TownFoodStocks = townFoodStocks;
+            TownFoodChange = townFoodChange;
+            HasActiveConstruction = hasActiveConstruction;
+            LoyaltyPerkCount = loyaltyPerkCount;
+            FoodPerkCount = foodPerkCount;
+            ConstructionPerkCount = constructionPerkCount;
+            ProsperityPerkCount = prosperityPerkCount;
+        }
+    }
+
+    public readonly struct PartyRoleCandidateInput
+    {
+        public ClanPartyRoleKind Role { get; }
+        public int SkillLevel { get; }
+        public int AttributeLevel { get; }
+        public int MatchingPerkCount { get; }
+
+        public PartyRoleCandidateInput(
+            ClanPartyRoleKind role,
+            int skillLevel = 0,
+            int attributeLevel = 0,
+            int matchingPerkCount = 0)
+        {
+            Role = role;
+            SkillLevel = skillLevel;
+            AttributeLevel = attributeLevel;
+            MatchingPerkCount = matchingPerkCount;
+        }
+    }
+
+    public static class GovernorScoring
+    {
+        public static float ScoreGovernor(in GovernorCandidateInput input)
+        {
+            float score = 1f;
+
+            bool isLowLoyalty = input.TownLoyalty < 50f;
+            bool isCriticalLoyalty = input.TownLoyalty < 35f;
+            bool isFoodStrained = input.TownFoodStocks < 20f || input.TownFoodChange < 0f;
+
+            // Matching culture avoids the -3 daily loyalty penalty in Bannerlord settlements.
+            if (input.CultureMatches)
+            {
+                score += isCriticalLoyalty ? 90f : (isLowLoyalty ? 70f : 45f);
+            }
+
+            float stewardWeight = isFoodStrained ? 0.55f : 0.45f;
+            float engineeringWeight = input.HasActiveConstruction ? 0.55f : 0.25f;
+            float leadershipWeight = isLowLoyalty ? 0.45f : 0.25f;
+
+            score += Math.Max(0, input.Steward) * stewardWeight;
+            score += Math.Max(0, input.Engineering) * engineeringWeight;
+            score += Math.Max(0, input.Leadership) * leadershipWeight;
+            score += Math.Max(0, input.Trade) * 0.20f;
+            score += Math.Max(0, input.Medicine) * 0.15f;
+
+            float loyaltyPerkValue = isCriticalLoyalty ? 34f : (isLowLoyalty ? 26f : 14f);
+            float foodPerkValue = isFoodStrained ? 24f : 12f;
+            float constructionPerkValue = input.HasActiveConstruction ? 22f : 10f;
+
+            score += Math.Max(0, input.LoyaltyPerkCount) * loyaltyPerkValue;
+            score += Math.Max(0, input.FoodPerkCount) * foodPerkValue;
+            score += Math.Max(0, input.ConstructionPerkCount) * constructionPerkValue;
+            score += Math.Max(0, input.ProsperityPerkCount) * 12f;
+
+            return score;
+        }
+
+        public static float ScorePartyRole(in PartyRoleCandidateInput input)
+        {
+            float score = Math.Max(0, input.SkillLevel) * 1.0f
+                        + Math.Max(0, input.AttributeLevel) * 4.0f
+                        + Math.Max(0, input.MatchingPerkCount) * 15.0f;
+
+            // Small tiebreaker prefers universally high-impact roles when companion count is limited.
+            switch (input.Role)
+            {
+                case ClanPartyRoleKind.Quartermaster:
+                    score += 0.4f;
+                    break;
+                case ClanPartyRoleKind.Surgeon:
+                    score += 0.3f;
+                    break;
+                case ClanPartyRoleKind.Scout:
+                    score += 0.2f;
+                    break;
+                case ClanPartyRoleKind.Engineer:
+                    score += 0.1f;
+                    break;
+            }
+
+            return score;
+        }
+    }
+}

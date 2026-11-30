@@ -1,0 +1,408 @@
+using System;
+using System.Collections.Generic;
+using BannerlordSmartSuite.Core.Config;
+using BannerlordSmartSuite.Core.Diagnostics;
+using BannerlordSmartSuite.Core.Logging;
+using BannerlordSmartSuite.Core.Safe;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.CampaignSystem.ComponentInterfaces;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Roster;
+using TaleWorlds.CampaignSystem.Settlements;
+using TaleWorlds.Core;
+
+namespace BannerlordSmartSuite.SmartSteward
+{
+    public class SmartStewardBehavior : CampaignBehaviorBase
+    {
+        private readonly struct MarketItemEntry
+        {
+            public MarketItemEntry(ItemRosterElement element, int unitPrice)
+            {
+                Element = element;
+                UnitPrice = unitPrice;
+            }
+
+            public ItemRosterElement Element { get; }
+            public int UnitPrice { get; }
+        }
+
+        public override void RegisterEvents()
+        {
+            CampaignEvents.AfterSettlementEntered.AddNonSerializedListener(this, OnAfterSettlementEntered);
+            CampaignEvents.HourlyTickPartyEvent.AddNonSerializedListener(this, OnHourlyTickParty);
+        }
+
+        public override void SyncData(IDataStore dataStore)
+        {
+        }
+
+        private void OnAfterSettlementEntered(MobileParty party, Settlement settlement, Hero hero)
+        {
+            if (party == null || party != MobileParty.MainParty || settlement?.Town == null || settlement.ItemRoster == null)
+                return;
+
+            Settings settings = Settings.Instance;
+            if (!settings.ModEnabled || !settings.SmartStewardEnabled)
+                return;
+
+            try
+            {
+                if (settings.MaintainFoodVariety)
+                    MaintainFoodVariety(party, settlement, settings);
+
+                if (settings.AutoBuyWarHorsesForQuota)
+                    AutoBuyWarHorsesForQuota(party, settlement, settings);
+
+                if (settings.AutoSellLoot)
+                    AutoSellLoot(party, settlement, settings);
+
+                if (settings.AutoRansomNonHeroPrisoners)
+                    AutoRansomNonHeroPrisoners(party, settlement);
+            }
+            catch (Exception ex)
+            {
+                SuiteLogger.Error($"Error in SmartSteward OnAfterSettlementEntered at '{settlement.Name}'.", ex);
+            }
+        }
+
+        private void OnHourlyTickParty(MobileParty party)
+        {
+            if (party == null || party != MobileParty.MainParty)
+                return;
+
+            Settings settings = Settings.Instance;
+            if (!settings.ModEnabled || !settings.SmartStewardEnabled || !settings.AutoRecruitPrisoners)
+                return;
+
+            try
+            {
+                RecruitEligiblePrisoners(party);
+            }
+            catch (Exception ex)
+            {
+                SuiteLogger.Error("Error in SmartSteward OnHourlyTickParty.", ex);
+            }
+        }
+
+        private static void MaintainFoodVariety(MobileParty party, Settlement settlement, Settings settings)
+        {
+            Hero mainHero = Hero.MainHero;
+            if (mainHero == null || party.ItemRoster == null || party.MemberRoster == null)
+                return;
+
+            Town town = settlement.Town;
+            int totalBought = 0;
+            int varietyAdded = 0;
+
+            List<MarketItemEntry> foodEntries = CollectMarketItems(settlement.ItemRoster, party, town, isSelling: false, item => item.IsFood);
+            if (foodEntries.Count == 0)
+                return;
+
+            var ownedFoodTypes = new HashSet<ItemObject>();
+            for (int i = 0; i < party.ItemRoster.Count; i++)
+            {
+                ItemRosterElement element = party.ItemRoster.GetElementCopyAtIndex(i);
+                ItemObject item = element.EquipmentElement.Item;
+                if (item != null && item.IsFood && element.Amount > 0)
+                    ownedFoodTypes.Add(item);
+            }
+
+            foreach (MarketItemEntry entry in foodEntries)
+            {
+                ItemObject item = entry.Element.EquipmentElement.Item;
+                if (ownedFoodTypes.Contains(item))
+                    continue;
+
+                int buyCount = StewardPlanner.ComputeAffordableUnits(1, entry.Element.Amount, entry.UnitPrice, mainHero.Gold, settings.StewardMinGoldReserve);
+                if (buyCount <= 0)
+                    continue;
+
+                SellItemsAction.Apply(settlement.Party, party.Party, entry.Element, buyCount, settlement);
+                ownedFoodTypes.Add(item);
+                totalBought += buyCount;
+                varietyAdded += buyCount;
+            }
+
+            int targetFoodUnits = (int)Math.Ceiling(settings.TargetFoodDays * Math.Max(1f, party.MemberRoster.TotalManCount / 20f));
+            int deficit = targetFoodUnits - party.ItemRoster.TotalFood;
+            if (deficit > 0)
+            {
+                // Re-collect after variety purchases so remaining settlement stock amounts are current.
+                List<MarketItemEntry> remainingFood = CollectMarketItems(settlement.ItemRoster, party, town, isSelling: false, item => item.IsFood);
+                foreach (MarketItemEntry entry in remainingFood)
+                {
+                    if (deficit <= 0)
+                        break;
+
+                    int buyCount = StewardPlanner.ComputeAffordableUnits(deficit, entry.Element.Amount, entry.UnitPrice, mainHero.Gold, settings.StewardMinGoldReserve);
+                    if (buyCount <= 0)
+                        continue;
+
+                    SellItemsAction.Apply(settlement.Party, party.Party, entry.Element, buyCount, settlement);
+                    totalBought += buyCount;
+                    deficit -= buyCount;
+                }
+            }
+
+            if (totalBought > 0)
+            {
+                string summary = $"Bought {totalBought} food in {settlement.Name}";
+                string detail = $"Variety added: {varietyAdded}, target food: {targetFoodUnits}, party food now: {party.ItemRoster.TotalFood}";
+                SuiteDiagnostics.Record("SmartSteward", summary, detail);
+                SuiteLogger.DebugLog($"{summary} ({detail}).");
+            }
+        }
+
+        private static void AutoBuyWarHorsesForQuota(MobileParty party, Settlement settlement, Settings settings)
+        {
+            Hero mainHero = Hero.MainHero;
+            if (mainHero == null || party.ItemRoster == null)
+                return;
+
+            HashSet<string> lockedIds = CampaignSafe.GetLockedInventoryIds();
+            int currentHorses = 0;
+
+            for (int i = 0; i < party.ItemRoster.Count; i++)
+            {
+                ItemRosterElement element = party.ItemRoster.GetElementCopyAtIndex(i);
+                ItemObject item = element.EquipmentElement.Item;
+                if (item == null || element.Amount <= 0 || !IsHorseCategory(item))
+                    continue;
+
+                if (lockedIds.Contains(item.StringId))
+                    continue;
+
+                currentHorses += element.Amount;
+            }
+
+            int targetQuota = settings.MinHorseReserve + settings.TargetHorseBuffer;
+            int deficit = targetQuota - currentHorses;
+            if (deficit <= 0)
+                return;
+
+            List<MarketItemEntry> horseEntries = CollectMarketItems(settlement.ItemRoster, party, settlement.Town, isSelling: false, IsHorseCategory);
+            int boughtHorses = 0;
+
+            foreach (MarketItemEntry entry in horseEntries)
+            {
+                if (deficit <= 0)
+                    break;
+
+                int buyCount = StewardPlanner.ComputeAffordableUnits(deficit, entry.Element.Amount, entry.UnitPrice, mainHero.Gold, settings.StewardMinGoldReserve);
+                if (buyCount <= 0)
+                    continue;
+
+                SellItemsAction.Apply(settlement.Party, party.Party, entry.Element, buyCount, settlement);
+                boughtHorses += buyCount;
+                deficit -= buyCount;
+            }
+
+            if (boughtHorses > 0)
+            {
+                string summary = $"Bought {boughtHorses} horses in {settlement.Name}";
+                string detail = $"Quota: {targetQuota} (had {currentHorses})";
+                SuiteDiagnostics.Record("SmartSteward", summary, detail);
+                SuiteLogger.DebugLog($"{summary} ({detail}).");
+            }
+        }
+
+        private static void AutoSellLoot(MobileParty party, Settlement settlement, Settings settings)
+        {
+            if (party.ItemRoster == null)
+                return;
+
+            Town town = settlement.Town;
+            HashSet<string> lockedIds = CampaignSafe.GetLockedInventoryIds();
+            var sellCandidates = new List<MarketItemEntry>();
+
+            for (int i = 0; i < party.ItemRoster.Count; i++)
+            {
+                ItemRosterElement element = party.ItemRoster.GetElementCopyAtIndex(i);
+                ItemObject item = element.EquipmentElement.Item;
+                if (item == null || element.Amount <= 0 || element.EquipmentElement.IsQuestItem)
+                    continue;
+
+                if (!IsSellableEquipmentType(item.ItemType))
+                    continue;
+
+                int unitPrice = town.GetItemPrice(element.EquipmentElement, party, true);
+                bool isLocked = lockedIds.Contains(item.StringId);
+                int itemTierOneBased = (int)item.Tier + 1;
+
+                if (!StewardPlanner.ShouldSellLootItem(
+                        isLocked,
+                        item.IsFood,
+                        item.IsMountable,
+                        item.IsBannerItem,
+                        item.IsTradeGood,
+                        itemTierOneBased,
+                        settings.AutoSellMaxTier,
+                        unitPrice))
+                {
+                    continue;
+                }
+
+                sellCandidates.Add(new MarketItemEntry(element, unitPrice));
+            }
+
+            int totalSold = 0;
+            int totalGold = 0;
+
+            foreach (MarketItemEntry entry in sellCandidates)
+            {
+                int sellCount = StewardPlanner.ComputeSellableUnits(entry.Element.Amount, entry.UnitPrice, town.Gold);
+                if (sellCount <= 0)
+                    continue;
+
+                SellItemsAction.Apply(party.Party, settlement.Party, entry.Element, sellCount, settlement);
+                totalSold += sellCount;
+                totalGold += sellCount * entry.UnitPrice;
+            }
+
+            if (totalSold > 0)
+            {
+                string summary = $"Sold {totalSold} loot items in {settlement.Name} for {totalGold} gold";
+                SuiteDiagnostics.Record("SmartSteward", summary, $"MaxTier={settings.AutoSellMaxTier}");
+                SuiteLogger.DebugLog(summary);
+            }
+        }
+
+        private static void AutoRansomNonHeroPrisoners(MobileParty party, Settlement settlement)
+        {
+            if (party.PrisonRoster == null || party.PrisonRoster.TotalManCount <= 0)
+                return;
+
+            TroopRoster ransomRoster = TroopRoster.CreateDummyTroopRoster();
+            for (int i = 0; i < party.PrisonRoster.Count; i++)
+            {
+                TroopRosterElement element = party.PrisonRoster.GetElementCopyAtIndex(i);
+                if (element.Character == null || element.Character.IsHero || element.Number <= 0)
+                    continue;
+
+                ransomRoster.AddToCounts(element.Character, element.Number, false, element.WoundedNumber);
+            }
+
+            if (ransomRoster.TotalManCount <= 0)
+                return;
+
+            int prisonerCount = ransomRoster.TotalManCount;
+            SellPrisonersAction.ApplyForSelectedPrisoners(party.Party, settlement.Party, ransomRoster);
+
+            string summary = $"Ransomed {prisonerCount} prisoners in {settlement.Name}";
+            SuiteDiagnostics.Record("SmartSteward", summary);
+            SuiteLogger.DebugLog(summary);
+        }
+
+        private static void RecruitEligiblePrisoners(MobileParty party)
+        {
+            if (party.PrisonRoster == null || party.PrisonRoster.TotalManCount <= 0 || party.MemberRoster == null)
+                return;
+
+            int freeSlots = party.Party.PartySizeLimit - party.Party.NumberOfAllMembers;
+            if (freeSlots <= 0)
+                return;
+
+            PrisonerRecruitmentCalculationModel model = Campaign.Current?.Models?.PrisonerRecruitmentCalculationModel;
+            if (model == null)
+                return;
+
+            var prisonerSnapshot = new List<TroopRosterElement>(party.PrisonRoster.Count);
+            for (int i = 0; i < party.PrisonRoster.Count; i++)
+            {
+                prisonerSnapshot.Add(party.PrisonRoster.GetElementCopyAtIndex(i));
+            }
+
+            int totalRecruited = 0;
+            foreach (TroopRosterElement element in prisonerSnapshot)
+            {
+                if (freeSlots <= 0)
+                    break;
+
+                CharacterObject character = element.Character;
+                if (character == null || character.IsHero || element.Number <= 0)
+                    continue;
+
+                int recruitable = model.CalculateRecruitableNumber(party.Party, character);
+                int toRecruit = Math.Min(freeSlots, Math.Min(element.Number, recruitable));
+                if (toRecruit <= 0)
+                    continue;
+
+                int conformityCost = model.GetConformityNeededToRecruitPrisoner(character);
+                int healthyCount = Math.Max(0, element.Number - element.WoundedNumber);
+                int woundedToMove = Math.Max(0, toRecruit - healthyCount);
+
+                party.PrisonRoster.AddToCounts(character, -toRecruit, false, -woundedToMove, -(toRecruit * conformityCost));
+                party.MemberRoster.AddToCounts(character, toRecruit, false, woundedToMove);
+
+                freeSlots -= toRecruit;
+                totalRecruited += toRecruit;
+            }
+
+            if (totalRecruited > 0)
+            {
+                string summary = $"Recruited {totalRecruited} compliant prisoners";
+                SuiteDiagnostics.Record("SmartSteward", summary, $"Free slots remaining: {freeSlots}");
+                SuiteLogger.DebugLog(summary);
+            }
+        }
+
+        private static List<MarketItemEntry> CollectMarketItems(
+            ItemRoster roster,
+            MobileParty party,
+            Town town,
+            bool isSelling,
+            Func<ItemObject, bool> predicate)
+        {
+            var entries = new List<MarketItemEntry>();
+            for (int i = 0; i < roster.Count; i++)
+            {
+                ItemRosterElement element = roster.GetElementCopyAtIndex(i);
+                ItemObject item = element.EquipmentElement.Item;
+                if (item == null || element.Amount <= 0 || !predicate(item))
+                    continue;
+
+                int unitPrice = town.GetItemPrice(element.EquipmentElement, party, isSelling);
+                if (unitPrice <= 0)
+                    continue;
+
+                entries.Add(new MarketItemEntry(element, unitPrice));
+            }
+
+            entries.Sort((a, b) => a.UnitPrice.CompareTo(b.UnitPrice));
+            return entries;
+        }
+
+        private static bool IsHorseCategory(ItemObject item)
+        {
+            return item.ItemCategory == DefaultItemCategories.Horse
+                || item.ItemCategory == DefaultItemCategories.WarHorse;
+        }
+
+        private static bool IsSellableEquipmentType(ItemObject.ItemTypeEnum itemType)
+        {
+            switch (itemType)
+            {
+                case ItemObject.ItemTypeEnum.OneHandedWeapon:
+                case ItemObject.ItemTypeEnum.TwoHandedWeapon:
+                case ItemObject.ItemTypeEnum.Polearm:
+                case ItemObject.ItemTypeEnum.Bow:
+                case ItemObject.ItemTypeEnum.Crossbow:
+                case ItemObject.ItemTypeEnum.Thrown:
+                case ItemObject.ItemTypeEnum.Shield:
+                case ItemObject.ItemTypeEnum.Arrows:
+                case ItemObject.ItemTypeEnum.Bolts:
+                case ItemObject.ItemTypeEnum.HeadArmor:
+                case ItemObject.ItemTypeEnum.BodyArmor:
+                case ItemObject.ItemTypeEnum.LegArmor:
+                case ItemObject.ItemTypeEnum.HandArmor:
+                case ItemObject.ItemTypeEnum.Cape:
+                case ItemObject.ItemTypeEnum.HorseHarness:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+    }
+}
