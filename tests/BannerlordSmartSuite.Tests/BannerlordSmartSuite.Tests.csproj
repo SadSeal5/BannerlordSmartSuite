@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+    <Nullable>disable</Nullable>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(CiPureTestsOnly)' != 'true'">
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.Core\BannerlordSmartSuite.Core.csproj" />
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.AutoSettlement\BannerlordSmartSuite.AutoSettlement.csproj" />
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartTroop\BannerlordSmartSuite.SmartTroop.csproj" />
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartGovernor\BannerlordSmartSuite.SmartGovernor.csproj" />
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartSteward\BannerlordSmartSuite.SmartSteward.csproj" />
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartCompanion\BannerlordSmartSuite.SmartCompanion.csproj" />
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.Diagnostics\BannerlordSmartSuite.Diagnostics.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(CiPureTestsOnly)' == 'true'">
+    <Compile Include="..\..\src\BannerlordSmartSuite.Core\Algorithms\HungarianSolver.cs" Link="PureSources\HungarianSolver.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.Core\Diagnostics\SuiteDiagnostics.cs" Link="PureSources\SuiteDiagnostics.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.AutoSettlement\SettlementScoring.cs" Link="PureSources\SettlementScoring.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.SmartTroop\TroopRole.cs" Link="PureSources\TroopRole.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.SmartTroop\TroopQuotaCalculator.cs" Link="PureSources\TroopQuotaCalculator.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.SmartGovernor\GovernorScoring.cs" Link="PureSources\GovernorScoring.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.SmartSteward\StewardPlanner.cs" Link="PureSources\StewardPlanner.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.SmartCompanion\CompanionOptimizer.cs" Link="PureSources\CompanionOptimizer.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.Diagnostics\DiagnosticsFormatter.cs" Link="PureSources\DiagnosticsFormatter.cs" />
+  </ItemGroup>
+</Project>

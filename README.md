@@ -1,50 +1,70 @@
-# Bannerlord Smart Suite
+# Bannerlord Smart Suite (`v1.4.0`)
 
-An all-in-one consolidated quality-of-life suite for **Mount & Blade II: Bannerlord**.
+A single-module quality-of-life suite for **Mount & Blade II: Bannerlord**, configurable in-game via **MCM v5 (Mod Configuration Menu)** with automatic English and Turkish localization (`Auto`, `English`, `Türkçe`).
 
-Bannerlord Smart Suite combines four indispensable automation and optimization mods into a single, cohesive, high-performance module configurable in-game via **MCM v5 (Mod Configuration Menu)**:
-
-1. **Smart Captain**: Automated optimal captain assignments for formations during deployment and mid-battle succession if a commander falls.
-2. **Auto Settlement Builder**: Autonomous settlement construction queue management prioritizing urgent needs (Loyalty, Food, Security, Fortifications).
-3. **Smart Troop Upgrade**: Intelligent army composition-based troop upgrading respecting party quotas, gold/mount safeguards, and culture preferences.
-4. **Auto Dual Perks**: Automatically grants both branches of perk choices for the player and optionally companion heroes upon reaching skill thresholds.
+1. **Smart Captain**: Global optimal captain-to-formation assignment during deployment and mid-battle succession.
+2. **Auto Settlement Builder**: Autonomous fief construction queue and daily project management.
+3. **Smart Troop Upgrade**: Quota-driven troop upgrading with gold/mount reserves, tree lookahead, and clan party/garrison support.
+4. **Auto Dual Perks**: Unlocks both branches of perk choices for the player, companions, and optionally AI lords.
+5. **Smart Governor**: Optimal settlement governor and player party role assignment (`Scout`, `Quartermaster`, `Surgeon`, `Engineer`).
+6. **Smart Steward**: Automated town provisioning, mount stocking, low-tier loot selling, and prisoner management.
+7. **Smart Companion**: Automated companion armor/mount equipping and attribute/focus point allocation by archetype.
+8. **Diagnostics**: In-memory decision log and `Ctrl + Shift + D` campaign overlay across all suite modules.
 
 ---
 
 ## Features
 
 ### 1. Smart Captain
-- Evaluates combat skills, command skills (Tactics/Leadership), equipment (mounts, ranged weapons), and captain perks.
-- Uses the Hungarian Assignment Algorithm to solve optimal global captain-to-formation assignments.
-- Supports battle deployment (`OrderOfBattle`) and mission start auto-assignment.
-- Mid-battle succession: when a captain falls, the best qualified living hero assumes command.
-- Option to dismount mounted heroes assigned to foot infantry formations.
+- Solves global captain-to-formation assignment via the Hungarian algorithm (`HungarianSolver`).
+- Evaluates combat skills, leadership/tactics, captain perks, hero survivability, equipped banner bonuses (`WeightBannerBonus`), and formation weapon mix (bows, crossbows, thrown weapons, shields, two-handed weapons, polearms).
+- Adapts scoring for `BattleEnvironment` (`Land` and `Naval` battles).
+- Supports Order of Battle deployment auto-assignment, mission start assignment, and mid-battle succession when a captain falls.
+- Optional dismount rules for mounted captains leading infantry formations, plus civilian/arena mission exclusion.
 
 ### 2. Auto Settlement Builder
-- Monitors all player-owned fiefs (towns and castles).
-- Analyzes crises (loyalty dips, food shortages, low security) and queues the most vital building project automatically.
-- Adjusts continuous daily projects (e.g. Festival and Games during low loyalty, Irrigation during food deficits).
-- Clean save-game compatibility (no serialized state).
+- Monitors all player-owned towns and castles without serialized save state.
+- Prioritizes Loyalty, Food, and Security crises while deduplicating relief already queued in `BuildingsInProgress`, then falls back to construction speed, wartime fortifications, economy, and garrison buildings.
+- Emergency rebellion pause clears construction queues when loyalty drops below 25 so daily festivals stay active.
+- Switches daily projects based on settlement needs with configurable hysteresis (`DailyProjectHysteresis`) to prevent flip-flopping near thresholds.
+- Optional `AutoBoostConstructionFund` automatically deposits gold into settlement construction reserves when player gold exceeds the configured minimum.
 
 ### 3. Smart Troop Upgrade
-- Configurable target army composition percentages (Shield Infantry, Shock Infantry, Ranged, Melee Cavalry, Horse Archers).
-- Upgrades eligible ready troops to maintain ideal troop ratios.
-- Gold reserve buffer: prevents auto-upgrades from draining funds below your chosen gold threshold.
-- Mount reserve buffer: protects inventory mounts/war horses before upgrading to mounted troops.
-- Respects locked troops and locked items in the party screen.
-- Noble troop prioritization and cultural preference dropdowns.
-- Manual hotkey: `Ctrl + Shift + U` triggers an instant upgrade pass.
+- Configurable target army ratios across Shield Infantry, Shock Infantry, Ranged, Melee Cavalry, and Horse Archers, with optional automatic normalization to 100% (`NormalizeRoleQuotas`).
+- Upgrade tree lookahead (`EnableTreeLookahead`) evaluates downstream troop branches so recruits advance toward needed roles.
+- Enforces gold and mount reserve buffers, cheapest-horse-first consumption, max troop tier cap, locked troop protection, noble prioritization, and per-role culture priorities.
+- Supports clan member parties (funded from either `Clan Party Budget` or `Player Gold` via `ClanPartyGoldSource`) and player-owned garrisons.
+- Manual hotkey: `Ctrl + Shift + U` triggers an immediate upgrade pass.
 
 ### 4. Auto Dual Perks
-- Unlocks both perk options on perk trees when skill levels are achieved or when a perk is selected.
-- Configurable targeting: Player hero (default: enabled) and/or Clan Companions (default: disabled).
-- Clean visual patches for perk trees.
+- Grants counterpart perks in `Paired Choice (When Picked)` or `Full Auto Unlock (By Skill Level)` mode.
+- Configurable targets: Player hero (default: enabled), Clan Companions (default: disabled), and AI Lords across the campaign (`DualPerksApplyToAILords`, default: disabled).
+- Includes Harmony visual patches so perk screens reflect unlocked dual perks cleanly.
+
+### 5. Smart Governor
+- Solves optimal governor-to-settlement and hero-to-party-role (`Scout`, `Quartermaster`, `Surgeon`, `Engineer`) assignments using `HungarianSolver` and `GovernorScoring`.
+- Weights culture match, settlement loyalty/food/construction crisis states, relevant skills, attributes, and matching governor/party-role perks.
+- Configurable options to respect manual assignments (`GovernorRespectManualAssignments`) and exclude active clan party leaders from governor duty (`GovernorExcludePartyLeaders`).
+
+### 6. Smart Steward
+- Automatically maintains food variety and target food days (`MaintainFoodVariety`, `TargetFoodDays`) and stocks mounts/war horses (`AutoBuyWarHorsesForQuota`, `TargetHorseBuffer`) when entering towns while respecting `StewardMinGoldReserve`.
+- Optional `AutoSellLoot` sells unlocked non-food, non-mount, non-banner, non-trade-good equipment up to `AutoSellMaxTier` within buyer gold limits (`StewardPlanner`).
+- Optional `AutoRecruitPrisoners` recruits compliant prisoners on hourly party ticks when party space allows, and `AutoRansomNonHeroPrisoners` ransoms non-hero prisoners in towns.
+
+### 7. Smart Companion
+- Evaluates companion archetypes (`InfantryCaptain`, `RangedCaptain`, `CavalryCaptain`, `GovernorSteward`) automatically from highest skills or via `CompanionBuildFocus` override (`CompanionOptimizer`).
+- Optional `AutoEquipCompanions` equips higher-scoring unlocked armor (Head, Body, Leg, Gloves, Cape) and eligible mounts from player inventory.
+- Optional `AutoAllocateCompanionPoints` spends unspent companion attribute and focus points along archetype-priority attributes and skills.
+
+### 8. Diagnostics
+- `SuiteDiagnostics` records recent automated decisions across all modules in an in-memory 100-entry ring buffer without altering save files.
+- Press `Ctrl + Shift + D` on the campaign map (`DiagnosticsHotkeyEnabled`) to view the recent decision log formatted in English or Turkish (`DiagnosticsFormatter`) or clear history.
 
 ---
 
 ## Requirements
-- Mount & Blade II: Bannerlord (v1.2.x - v1.3.x+)
-- Harmony (v2.2+)
+- Mount & Blade II: Bannerlord (`v1.5.x`)
+- Harmony (`v2.2+`)
 - MCM v5 (Mod Configuration Menu)
 
 ---
@@ -53,7 +73,31 @@ Bannerlord Smart Suite combines four indispensable automation and optimization m
 Extract `BannerlordSmartSuite` into your Bannerlord `Modules/` directory:
 `Mount & Blade II Bannerlord\Modules\BannerlordSmartSuite`
 
-Ensure it is activated in the Bannerlord launcher after Harmony and MCM.
+Activate `Bannerlord Smart Suite` in the Bannerlord launcher after Harmony and MCM v5.
+
+---
+
+## Building and Testing
+
+### Build from Source
+MSBuild reads game and workshop paths from `Directory.Build.props` (`BANNERLORD_GAME_DIR` and `BANNERLORD_WORKSHOP_DIR`), which can be overridden via CLI properties or a local `Directory.Build.props.user` file:
+
+```powershell
+dotnet build BannerlordSmartSuite.sln -c Release -p:BANNERLORD_GAME_DIR="C:\Path\To\Mount & Blade II Bannerlord" -p:BANNERLORD_WORKSHOP_DIR="C:\Path\To\steamapps\workshop\content\261550"
+```
+
+### Run Unit Tests
+Run the full test suite locally against the compiled solution projects (`HungarianSolverTests`, `SettlementScoringTests`, `TroopQuotaCalculatorTests`, `SuiteDiagnosticsTests`, `GovernorScoringTests`, `StewardPlannerTests`, `CompanionOptimizerTests`, `DiagnosticsFormatterTests`):
+
+```powershell
+dotnet test tests/BannerlordSmartSuite.Tests/BannerlordSmartSuite.Tests.csproj -c Release
+```
+
+Run only the pure C# algorithmic tests (used in CI without Bannerlord game DLLs):
+
+```powershell
+dotnet test tests/BannerlordSmartSuite.Tests/BannerlordSmartSuite.Tests.csproj -c Release -p:CiPureTestsOnly=true
+```
 
 ---
 
