@@ -56,9 +56,11 @@ namespace BannerlordSmartSuite.AutoDualPerks
 
                 bool isPlayer = CampaignSafe.IsPlayer(hero);
                 bool isCompanionOrClan = CampaignSafe.IsCompanionOrClan(hero);
+                bool isAILord = hero.IsLord && !hero.IsChild && !isPlayer && !isCompanionOrClan;
 
                 bool shouldApply = (isPlayer && Settings.Instance.DualPerksApplyToPlayer) ||
-                                   (isCompanionOrClan && Settings.Instance.DualPerksApplyToCompanions);
+                                   (isCompanionOrClan && Settings.Instance.DualPerksApplyToCompanions) ||
+                                   (isAILord && Settings.Instance.DualPerksApplyToAILords);
 
                 if (shouldApply && !hero.GetPerkValue(perk.AlternativePerk))
                 {
@@ -75,7 +77,29 @@ namespace BannerlordSmartSuite.AutoDualPerks
             }
             catch (Exception ex)
             {
-                TaleWorlds.Library.Debug.Print("[BannerlordSmartSuite] Error in HeroDeveloperAddPerkPatch: " + ex.Message);
+                SuiteLogger.Error("[AutoDualPerks] Error in HeroDeveloperAddPerkPatch:", ex);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(PerkVM), "ExecuteStartSelection")]
+    public static class PerkVMRefreshPatch
+    {
+        [HarmonyPostfix]
+        public static void Postfix(PerkVM __instance)
+        {
+            if (!Settings.Instance.ModEnabled || !Settings.Instance.AutoDualPerksEnabled || __instance == null)
+            {
+                return;
+            }
+
+            try
+            {
+                __instance.RefreshState();
+            }
+            catch (Exception ex)
+            {
+                SuiteLogger.Error("[AutoDualPerks] Error in PerkVMRefreshPatch:", ex);
             }
         }
     }

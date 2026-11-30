@@ -1,6 +1,8 @@
 ﻿using BannerlordSmartSuite.Core.Config;
-using BannerlordSmartSuite.Core.Safe;
+using BannerlordSmartSuite.Core.Diagnostics;
+using BannerlordSmartSuite.Core.Localization;
 using BannerlordSmartSuite.Core.Logging;
+using BannerlordSmartSuite.Core.Safe;
 using System;
 using System.Collections.Generic;
 using TaleWorlds.CampaignSystem;
@@ -8,17 +10,26 @@ using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Roster;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
+using TaleWorlds.ObjectSystem;
 
 namespace BannerlordSmartSuite.SmartTroop
 {
     public static class TroopUpgradeManager
     {
-        public static int RunUpgrade()
+        private const int MaxUpgradePasses = 200;
+        private const int ClanPartyGoldBuffer = 500;
+        private const int LookaheadMaxDepth = 3;
+        private const float LookaheadDescendantWeight = 0.85f;
+
+        private static Campaign _cachedCampaign;
+        private static HashSet<string> _nobleTroopIds;
+
+        public static int RunUpgrade(bool showSummary = true)
         {
-            return RunUpgradeForParty(MobileParty.MainParty);
+            return RunUpgradeForParty(MobileParty.MainParty, showSummary);
         }
 
-        public static int RunUpgradeForParty(MobileParty party)
+        public static int RunUpgradeForParty(MobileParty party, bool showSummary = true)
         {
             Settings settings = Settings.Instance;
             if (settings == null || !settings.ModEnabled || !settings.SmartTroopUpgradeEnabled)
@@ -37,10 +48,26 @@ namespace BannerlordSmartSuite.SmartTroop
                 return 0;
             }
 
-            bool isMain = (party == MobileParty.MainParty);
+            bool isMain = party == MobileParty.MainParty;
+            bool useMainHeroGold = isMain || party.IsGarrison || settings.ClanPartyGoldSource?.SelectedIndex == 1;
+            if (!useMainHeroGold && !party.IsPartyTradeActive)
+            {
+                SuiteLogger.DebugLog($"Skipping clan party '{party.Name}': party trade is inactive.");
+                return 0;
+            }
+
             bool respectLocked = isMain && settings.RespectLockedTroops;
             HashSet<string> lockedTroopIds = respectLocked ? GetLockedTroopIds() : null;
             HashSet<string> lockedItemIds = respectLocked ? GetLockedInventoryIds() : null;
+
+            var targetPercents = new Dictionary<TroopRole, float>
+            {
+                [TroopRole.ShieldInfantry] = settings.ShieldInfantryPercent,
+                [TroopRole.ShockInfantry] = settings.ShockInfantryPercent,
+                [TroopRole.RangedFoot] = settings.RangedPercent,
+                [TroopRole.MeleeCavalry] = settings.CavalryPercent,
+                [TroopRole.HorseArcher] = settings.HorseArcherPercent
+            };
 
             int totalUpgradedOverall = 0;
             int passGuard = 0;
@@ -50,68 +77,22 @@ namespace BannerlordSmartSuite.SmartTroop
             {
                 upgradedAny = false;
                 passGuard++;
-                if (passGuard > 50)
+                if (passGuard > MaxUpgradePasses)
                 {
+                    SuiteLogger.Warn($"Troop upgrade pass guard reached {MaxUpgradePasses} for '{party.Name}'.");
                     break;
                 }
 
                 TroopRoster memberRoster = party.MemberRoster;
-                int rosterCount = memberRoster.Count;
+                Dictionary<TroopRole, int> roleCounts = CountRoleDistribution(memberRoster, out int totalCombatRegulars);
+                Dictionary<TroopRole, int> deficits = TroopQuotaCalculator.CalculateDeficits(
+                    roleCounts,
+                    totalCombatRegulars,
+                    targetPercents,
+                    settings.NormalizeRoleQuotas);
 
-                // 1. Count regular combat troops per TroopRole
-                var roleCounts = new Dictionary<TroopRole, int>
-                {
-                    [TroopRole.ShieldInfantry] = 0,
-                    [TroopRole.ShockInfantry] = 0,
-                    [TroopRole.RangedFoot] = 0,
-                    [TroopRole.MeleeCavalry] = 0,
-                    [TroopRole.HorseArcher] = 0
-                };
+                int availableGold = GetAvailableUpgradeGold(party, mainHero, settings, useMainHeroGold);
 
-                int totalCombatRegulars = 0;
-                for (int i = 0; i < rosterCount; i++)
-                {
-                    TroopRosterElement el = memberRoster.GetElementCopyAtIndex(i);
-                    CharacterObject ch = el.Character;
-                    if (ch == null || ch.IsHero)
-                    {
-                        continue;
-                    }
-
-                    TroopRole role = TroopClassifier.Classify(ch);
-                    if (roleCounts.ContainsKey(role))
-                    {
-                        roleCounts[role] += el.Number;
-                    }
-                    totalCombatRegulars += el.Number;
-                }
-
-                // 2. Calculate target quotas and deficits
-                float shieldRatio = Math.Max(0f, settings.ShieldInfantryPercent) / 100f;
-                float shockRatio = Math.Max(0f, settings.ShockInfantryPercent) / 100f;
-                float rangedRatio = Math.Max(0f, settings.RangedPercent) / 100f;
-                float cavRatio = Math.Max(0f, settings.CavalryPercent) / 100f;
-                float haRatio = Math.Max(0f, settings.HorseArcherPercent) / 100f;
-
-                var quotas = new Dictionary<TroopRole, int>
-                {
-                    [TroopRole.ShieldInfantry] = (int)Math.Round(totalCombatRegulars * shieldRatio),
-                    [TroopRole.ShockInfantry] = (int)Math.Round(totalCombatRegulars * shockRatio),
-                    [TroopRole.RangedFoot] = (int)Math.Round(totalCombatRegulars * rangedRatio),
-                    [TroopRole.MeleeCavalry] = (int)Math.Round(totalCombatRegulars * cavRatio),
-                    [TroopRole.HorseArcher] = (int)Math.Round(totalCombatRegulars * haRatio)
-                };
-
-                var deficits = new Dictionary<TroopRole, int>
-                {
-                    [TroopRole.ShieldInfantry] = quotas[TroopRole.ShieldInfantry] - roleCounts[TroopRole.ShieldInfantry],
-                    [TroopRole.ShockInfantry] = quotas[TroopRole.ShockInfantry] - roleCounts[TroopRole.ShockInfantry],
-                    [TroopRole.RangedFoot] = quotas[TroopRole.RangedFoot] - roleCounts[TroopRole.RangedFoot],
-                    [TroopRole.MeleeCavalry] = quotas[TroopRole.MeleeCavalry] - roleCounts[TroopRole.MeleeCavalry],
-                    [TroopRole.HorseArcher] = quotas[TroopRole.HorseArcher] - roleCounts[TroopRole.HorseArcher]
-                };
-
-                // 3. Iterate through member roster and find eligible upgrades
                 for (int i = 0; i < memberRoster.Count; i++)
                 {
                     TroopRosterElement element = memberRoster.GetElementCopyAtIndex(i);
@@ -131,124 +112,31 @@ namespace BannerlordSmartSuite.SmartTroop
                         continue;
                     }
 
-                    // Check if any upgrade branch is cavalry and whether horses are insufficient
-                    bool hasCavalryTarget = false;
-                    bool cavalryTargetBlockedByHorses = false;
-                    for (int tIdx = 0; tIdx < troop.UpgradeTargets.Length; tIdx++)
+                    if (ShouldHoldForCavalryHorses(party, troop, deficits, settings, respectLocked, lockedItemIds))
                     {
-                        CharacterObject t = troop.UpgradeTargets[tIdx];
-                        if (t == null) continue;
-
-                        ItemCategory req = t.UpgradeRequiresItemFromCategory;
-                        if (req != null)
-                        {
-                            hasCavalryTarget = true;
-                            int avail = GetAvailableHorses(party, req, respectLocked, lockedItemIds);
-                            if (avail <= settings.MinHorseReserve)
-                            {
-                                cavalryTargetBlockedByHorses = true;
-                            }
-                        }
+                        continue;
                     }
 
-                    // Guardrail: Do not upgrade this troop to foot as a fallback if the player intended cavalry; leave ready!
-                    if (hasCavalryTarget && cavalryTargetBlockedByHorses)
-                    {
-                        if ((deficits.TryGetValue(TroopRole.MeleeCavalry, out int dCav) && dCav > 0) ||
-                            (deficits.TryGetValue(TroopRole.HorseArcher, out int dHa) && dHa > 0))
-                        {
-                            continue;
-                        }
-                    }
-
-                    // Evaluate each upgrade target
-                    CharacterObject bestTarget = null;
-                    int bestTargetIndex = -1;
-                    TroopRole bestRole = TroopRole.Unknown;
-                    float bestScore = float.MinValue;
-                    int bestGoldCost = 0;
-                    int bestXpCost = 0;
-                    int bestReadyCount = 0;
-                    ItemCategory bestReqCategory = null;
-                    int bestAvailHorses = 0;
-
-                    for (int tIdx = 0; tIdx < troop.UpgradeTargets.Length; tIdx++)
-                    {
-                        CharacterObject target = troop.UpgradeTargets[tIdx];
-                        if (target == null) continue;
-
-                        if (target.Tier > settings.MaxTroopTier)
-                        {
-                            continue;
-                        }
-
-                        if (!settings.AllowBanditUpgradesWithoutPerk)
-                        {
-                            bool canUpgrade = Campaign.Current?.Models?.PartyTroopUpgradeModel?.CanTroopBeUpgraded(party.Party, troop, target) ?? true;
-                            if (!canUpgrade)
-                            {
-                                continue;
-                            }
-                        }
-
-                        int targetXpCost = troop.GetUpgradeXpCost(party.Party, tIdx);
-                        int readyCount = targetXpCost > 0 ? element.Xp / targetXpCost : 0;
-                        readyCount = Math.Min(readyCount, element.Number);
-                        if (readyCount <= 0)
-                        {
-                            continue;
-                        }
-
-                        TroopRole targetRole = TroopClassifier.Classify(target);
-
-                        // Check horse requirement
-                        ItemCategory reqCat = target.UpgradeRequiresItemFromCategory;
-                        int availHorses = int.MaxValue;
-                        if (reqCat != null)
-                        {
-                            availHorses = GetAvailableHorses(party, reqCat, respectLocked, lockedItemIds);
-                            if (availHorses <= settings.MinHorseReserve)
-                            {
-                                continue;
-                            }
-                        }
-
-                        // Check gold cost
-                        int unitGoldCost = troop.GetUpgradeGoldCost(party.Party, tIdx);
-                        if (unitGoldCost > 0 && (mainHero.Gold - unitGoldCost < settings.MinGoldReserve))
-                        {
-                            continue;
-                        }
-
-                        // Score calculation
-                        float deficitScore = (deficits.TryGetValue(targetRole, out int def) && def > 0) ? (def + 1f) : 0.2f;
-                        float cultureMultiplier = GetCultureMultiplier(target, targetRole, settings);
-                        bool isNoble = IsNobleTroop(target);
-                        float nobleMultiplier = (settings.PrioritizeNobleTroops && isNoble) ? 1.4f : 1.0f;
-                        float score = deficitScore * cultureMultiplier * nobleMultiplier;
-
-                        if (score > bestScore)
-                        {
-                            bestScore = score;
-                            bestTarget = target;
-                            bestTargetIndex = tIdx;
-                            bestRole = targetRole;
-                            bestGoldCost = unitGoldCost;
-                            bestXpCost = targetXpCost;
-                            bestReadyCount = readyCount;
-                            bestReqCategory = reqCat;
-                            bestAvailHorses = availHorses;
-                        }
-                    }
-
-                    if (bestTarget != null && bestTargetIndex >= 0)
+                    if (TrySelectBestUpgrade(
+                        party,
+                        element,
+                        troop,
+                        deficits,
+                        settings,
+                        availableGold,
+                        respectLocked,
+                        lockedItemIds,
+                        out CharacterObject bestTarget,
+                        out int bestGoldCost,
+                        out int bestXpCost,
+                        out int bestReadyCount,
+                        out ItemCategory bestReqCategory,
+                        out int bestAvailHorses))
                     {
                         int countToUpgrade = bestReadyCount;
-
                         if (bestGoldCost > 0)
                         {
-                            int affordableGold = Math.Max(0, (mainHero.Gold - settings.MinGoldReserve) / bestGoldCost);
-                            countToUpgrade = Math.Min(countToUpgrade, affordableGold);
+                            countToUpgrade = Math.Min(countToUpgrade, availableGold / bestGoldCost);
                         }
 
                         if (bestReqCategory != null)
@@ -259,37 +147,327 @@ namespace BannerlordSmartSuite.SmartTroop
 
                         if (countToUpgrade > 0)
                         {
-                            int totalXpCost = Math.Min(element.Xp, countToUpgrade * bestXpCost);
-                            int totalGold = countToUpgrade * bestGoldCost;
-
-                            int healthyCount = Math.Max(0, element.Number - element.WoundedNumber);
-                            int healthyUpgraded = Math.Min(countToUpgrade, healthyCount);
-                            int woundedUpgraded = countToUpgrade - healthyUpgraded;
-
-                            memberRoster.AddToCounts(troop, -countToUpgrade, false, -woundedUpgraded, -totalXpCost);
-                            memberRoster.AddToCounts(bestTarget, countToUpgrade, false, woundedUpgraded, 0);
-
-                            if (totalGold > 0)
-                            {
-                                mainHero.ChangeHeroGold(-totalGold);
-                            }
-
-                            if (bestReqCategory != null)
-                            {
-                                ConsumeHorses(party, bestReqCategory, countToUpgrade, respectLocked, lockedItemIds);
-                            }
+                            ApplyUpgrade(
+                                party,
+                                mainHero,
+                                useMainHeroGold,
+                                memberRoster,
+                                element,
+                                troop,
+                                bestTarget,
+                                countToUpgrade,
+                                bestXpCost,
+                                bestGoldCost,
+                                bestReqCategory,
+                                respectLocked,
+                                lockedItemIds);
 
                             totalUpgradedOverall += countToUpgrade;
                             upgradedAny = true;
-                            // Restart pass to refresh roster indices and recalculate counts accurately
+                            // Restart pass so roster indices and role deficits reflect the upgraded stack.
                             break;
                         }
                     }
                 }
-
             } while (upgradedAny);
 
+            if (totalUpgradedOverall > 0)
+            {
+                string goldSource = useMainHeroGold ? "PlayerGold" : "ClanPartyBudget";
+                SuiteLogger.DebugLog(
+                    $"Upgraded {totalUpgradedOverall} troop(s) in '{party.Name}' (GoldSource={goldSource}).");
+                SuiteDiagnostics.Record(
+                    "SmartTroop",
+                    $"Upgraded {totalUpgradedOverall} troop(s) in {party.Name}",
+                    $"GoldSource: {goldSource}");
+            }
+
+            if (showSummary && isMain && settings.ShowUpgradeSummary && totalUpgradedOverall > 0)
+            {
+                string summary = SuiteLocalization.Select(
+                    $"[Smart Troop Upgrade] Auto-upgraded {totalUpgradedOverall} troop(s).",
+                    $"[Akıllı Birlik Terfi] {totalUpgradedOverall} birlik otomatik terfi ettirildi.");
+                InformationManager.DisplayMessage(new InformationMessage(summary));
+            }
+
             return totalUpgradedOverall;
+        }
+
+        private static Dictionary<TroopRole, int> CountRoleDistribution(TroopRoster memberRoster, out int totalCombatRegulars)
+        {
+            var roleCounts = new Dictionary<TroopRole, int>
+            {
+                [TroopRole.ShieldInfantry] = 0,
+                [TroopRole.ShockInfantry] = 0,
+                [TroopRole.RangedFoot] = 0,
+                [TroopRole.MeleeCavalry] = 0,
+                [TroopRole.HorseArcher] = 0
+            };
+
+            totalCombatRegulars = 0;
+            int rosterCount = memberRoster.Count;
+            for (int i = 0; i < rosterCount; i++)
+            {
+                TroopRosterElement el = memberRoster.GetElementCopyAtIndex(i);
+                CharacterObject ch = el.Character;
+                if (ch == null || ch.IsHero)
+                {
+                    continue;
+                }
+
+                TroopRole role = TroopClassifier.Classify(ch);
+                if (roleCounts.ContainsKey(role))
+                {
+                    roleCounts[role] += el.Number;
+                }
+                totalCombatRegulars += el.Number;
+            }
+
+            return roleCounts;
+        }
+
+        private static int GetAvailableUpgradeGold(MobileParty party, Hero mainHero, Settings settings, bool useMainHeroGold)
+        {
+            if (useMainHeroGold)
+            {
+                return Math.Max(0, mainHero.Gold - settings.MinGoldReserve);
+            }
+
+            if (!party.IsPartyTradeActive)
+            {
+                return 0;
+            }
+
+            return Math.Max(0, party.PartyTradeGold - ClanPartyGoldBuffer);
+        }
+
+        private static bool ShouldHoldForCavalryHorses(
+            MobileParty party,
+            CharacterObject troop,
+            IReadOnlyDictionary<TroopRole, int> deficits,
+            Settings settings,
+            bool respectLocked,
+            HashSet<string> lockedItemIds)
+        {
+            bool hasCavalryTarget = false;
+            bool cavalryTargetBlockedByHorses = false;
+
+            for (int tIdx = 0; tIdx < troop.UpgradeTargets.Length; tIdx++)
+            {
+                CharacterObject target = troop.UpgradeTargets[tIdx];
+                if (target == null)
+                {
+                    continue;
+                }
+
+                ItemCategory req = target.UpgradeRequiresItemFromCategory;
+                if (req != null)
+                {
+                    hasCavalryTarget = true;
+                    int avail = GetAvailableHorses(party, req, respectLocked, lockedItemIds);
+                    if (avail <= settings.MinHorseReserve)
+                    {
+                        cavalryTargetBlockedByHorses = true;
+                    }
+                }
+            }
+
+            if (!hasCavalryTarget || !cavalryTargetBlockedByHorses)
+            {
+                return false;
+            }
+
+            return (deficits.TryGetValue(TroopRole.MeleeCavalry, out int dCav) && dCav > 0) ||
+                   (deficits.TryGetValue(TroopRole.HorseArcher, out int dHa) && dHa > 0);
+        }
+
+        private static bool TrySelectBestUpgrade(
+            MobileParty party,
+            TroopRosterElement element,
+            CharacterObject troop,
+            IReadOnlyDictionary<TroopRole, int> deficits,
+            Settings settings,
+            int availableGold,
+            bool respectLocked,
+            HashSet<string> lockedItemIds,
+            out CharacterObject bestTarget,
+            out int bestGoldCost,
+            out int bestXpCost,
+            out int bestReadyCount,
+            out ItemCategory bestReqCategory,
+            out int bestAvailHorses)
+        {
+            bestTarget = null;
+            bestGoldCost = 0;
+            bestXpCost = 0;
+            bestReadyCount = 0;
+            bestReqCategory = null;
+            bestAvailHorses = 0;
+
+            float bestScore = float.MinValue;
+            bool isBandit = troop.Occupation == Occupation.Bandit || troop.GetDefaultOccupation() == Occupation.Bandit;
+            bool bypassPerkCheck = settings.AllowBanditUpgradesWithoutPerk && isBandit;
+
+            for (int tIdx = 0; tIdx < troop.UpgradeTargets.Length; tIdx++)
+            {
+                CharacterObject target = troop.UpgradeTargets[tIdx];
+                if (target == null || target.Tier > settings.MaxTroopTier)
+                {
+                    continue;
+                }
+
+                if (!bypassPerkCheck)
+                {
+                    bool canUpgrade = Campaign.Current?.Models?.PartyTroopUpgradeModel?.CanTroopBeUpgraded(party.Party, troop, target) ?? true;
+                    if (!canUpgrade)
+                    {
+                        continue;
+                    }
+                }
+
+                int targetXpCost = troop.GetUpgradeXpCost(party.Party, tIdx);
+                int readyCount = targetXpCost > 0 ? element.Xp / targetXpCost : 0;
+                readyCount = Math.Min(readyCount, element.Number);
+                if (readyCount <= 0)
+                {
+                    continue;
+                }
+
+                ItemCategory reqCat = target.UpgradeRequiresItemFromCategory;
+                int availHorses = int.MaxValue;
+                if (reqCat != null)
+                {
+                    availHorses = GetAvailableHorses(party, reqCat, respectLocked, lockedItemIds);
+                    if (availHorses <= settings.MinHorseReserve)
+                    {
+                        continue;
+                    }
+                }
+
+                int unitGoldCost = troop.GetUpgradeGoldCost(party.Party, tIdx);
+                if (unitGoldCost > 0 && availableGold < unitGoldCost)
+                {
+                    continue;
+                }
+
+                float score = ComputeNodeScore(target, deficits, settings);
+                if (settings.EnableTreeLookahead)
+                {
+                    score = ComputeLookaheadScore(target, score, deficits, settings);
+                }
+
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestTarget = target;
+                    bestGoldCost = unitGoldCost;
+                    bestXpCost = targetXpCost;
+                    bestReadyCount = readyCount;
+                    bestReqCategory = reqCat;
+                    bestAvailHorses = availHorses;
+                }
+            }
+
+            return bestTarget != null;
+        }
+
+        private static void ApplyUpgrade(
+            MobileParty party,
+            Hero mainHero,
+            bool useMainHeroGold,
+            TroopRoster memberRoster,
+            TroopRosterElement element,
+            CharacterObject troop,
+            CharacterObject bestTarget,
+            int countToUpgrade,
+            int bestXpCost,
+            int bestGoldCost,
+            ItemCategory bestReqCategory,
+            bool respectLocked,
+            HashSet<string> lockedItemIds)
+        {
+            int totalXpCost = Math.Min(element.Xp, countToUpgrade * bestXpCost);
+            int totalGold = countToUpgrade * bestGoldCost;
+
+            int healthyCount = Math.Max(0, element.Number - element.WoundedNumber);
+            int healthyUpgraded = Math.Min(countToUpgrade, healthyCount);
+            int woundedUpgraded = countToUpgrade - healthyUpgraded;
+
+            memberRoster.AddToCounts(troop, -countToUpgrade, false, -woundedUpgraded, -totalXpCost);
+            memberRoster.AddToCounts(bestTarget, countToUpgrade, false, woundedUpgraded, 0);
+
+            if (totalGold > 0)
+            {
+                if (useMainHeroGold)
+                {
+                    mainHero.ChangeHeroGold(-totalGold);
+                }
+                else
+                {
+                    party.PartyTradeGold -= totalGold;
+                }
+            }
+
+            if (bestReqCategory != null)
+            {
+                ConsumeHorses(party, bestReqCategory, countToUpgrade, respectLocked, lockedItemIds);
+            }
+        }
+
+        private static float ComputeNodeScore(CharacterObject node, IReadOnlyDictionary<TroopRole, int> deficits, Settings settings)
+        {
+            TroopRole role = TroopClassifier.Classify(node);
+            float deficitScore = (deficits.TryGetValue(role, out int def) && def > 0) ? (def + 1f) : 0.2f;
+            float cultureMultiplier = GetCultureMultiplier(node, role, settings);
+            float nobleMultiplier = (settings.PrioritizeNobleTroops && IsNobleTroop(node)) ? 1.4f : 1.0f;
+            return deficitScore * cultureMultiplier * nobleMultiplier;
+        }
+
+        private static float ComputeLookaheadScore(
+            CharacterObject rootTarget,
+            float immediateScore,
+            IReadOnlyDictionary<TroopRole, int> deficits,
+            Settings settings)
+        {
+            if (rootTarget.UpgradeTargets == null || rootTarget.UpgradeTargets.Length == 0)
+            {
+                return immediateScore;
+            }
+
+            var visited = new HashSet<CharacterObject> { rootTarget };
+            var queue = new Queue<(CharacterObject node, int depth)>();
+
+            foreach (CharacterObject child in rootTarget.UpgradeTargets)
+            {
+                if (child != null && child.Tier <= settings.MaxTroopTier && visited.Add(child))
+                {
+                    queue.Enqueue((child, 1));
+                }
+            }
+
+            float bestDescendantScore = 0f;
+            while (queue.Count > 0)
+            {
+                var (node, depth) = queue.Dequeue();
+                float nodeScore = ComputeNodeScore(node, deficits, settings);
+                if (nodeScore > bestDescendantScore)
+                {
+                    bestDescendantScore = nodeScore;
+                }
+
+                if (depth < LookaheadMaxDepth && node.UpgradeTargets != null)
+                {
+                    foreach (CharacterObject next in node.UpgradeTargets)
+                    {
+                        if (next != null && next.Tier <= settings.MaxTroopTier && visited.Add(next))
+                        {
+                            queue.Enqueue((next, depth + 1));
+                        }
+                    }
+                }
+            }
+
+            return Math.Max(immediateScore, LookaheadDescendantWeight * bestDescendantScore);
         }
 
         private static float GetCultureMultiplier(CharacterObject target, TroopRole role, Settings settings)
@@ -326,14 +504,79 @@ namespace BannerlordSmartSuite.SmartTroop
             return 1.0f;
         }
 
+        private static HashSet<string> GetNobleTroopIds()
+        {
+            Campaign current = Campaign.Current;
+            if (_nobleTroopIds != null && _nobleTroopIds.Count > 0 && ReferenceEquals(_cachedCampaign, current))
+            {
+                return _nobleTroopIds;
+            }
+
+            var nobleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                MBReadOnlyList<CultureObject> cultures = current?.ObjectManager?.GetObjectTypeList<CultureObject>()
+                    ?? MBObjectManager.Instance?.GetObjectTypeList<CultureObject>();
+                if (cultures != null)
+                {
+                    var visited = new HashSet<CharacterObject>();
+                    var queue = new Queue<CharacterObject>();
+
+                    foreach (CultureObject culture in cultures)
+                    {
+                        if (culture?.EliteBasicTroop != null && visited.Add(culture.EliteBasicTroop))
+                        {
+                            queue.Enqueue(culture.EliteBasicTroop);
+                        }
+                    }
+
+                    while (queue.Count > 0)
+                    {
+                        CharacterObject node = queue.Dequeue();
+                        if (!string.IsNullOrEmpty(node.StringId))
+                        {
+                            nobleIds.Add(node.StringId);
+                        }
+
+                        if (node.UpgradeTargets == null)
+                        {
+                            continue;
+                        }
+
+                        foreach (CharacterObject child in node.UpgradeTargets)
+                        {
+                            if (child != null && visited.Add(child))
+                            {
+                                queue.Enqueue(child);
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                SuiteLogger.DebugLog($"Failed to build noble troop cache: {ex.Message}");
+            }
+
+            _cachedCampaign = current;
+            _nobleTroopIds = nobleIds;
+            return _nobleTroopIds;
+        }
+
         private static bool IsNobleTroop(CharacterObject troop)
         {
-            if (troop == null) return false;
-            if (troop.Tier >= 5) return true;
+            if (troop == null || string.IsNullOrEmpty(troop.StringId))
+            {
+                return false;
+            }
+
+            HashSet<string> nobleIds = GetNobleTroopIds();
+            if (nobleIds.Count > 0)
+            {
+                return nobleIds.Contains(troop.StringId);
+            }
 
             string id = troop.StringId;
-            if (string.IsNullOrEmpty(id)) return false;
-
             return id.IndexOf("noble", StringComparison.OrdinalIgnoreCase) >= 0 ||
                    id.IndexOf("elite", StringComparison.OrdinalIgnoreCase) >= 0 ||
                    id.IndexOf("knight", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -397,12 +640,18 @@ namespace BannerlordSmartSuite.SmartTroop
             }
 
             int needed = count;
-            foreach (var element in matchingElements)
+            foreach (ItemRosterElement element in matchingElements)
             {
-                if (needed <= 0) break;
+                if (needed <= 0)
+                {
+                    break;
+                }
 
                 int currentAmount = party.ItemRoster.GetItemNumber(element.EquipmentElement.Item);
-                if (currentAmount <= 0) continue;
+                if (currentAmount <= 0)
+                {
+                    continue;
+                }
 
                 int toRemove = Math.Min(currentAmount, needed);
                 party.ItemRoster.AddToCounts(element.EquipmentElement, -toRemove);
@@ -421,7 +670,7 @@ namespace BannerlordSmartSuite.SmartTroop
                     var locks = tracker.GetPartyTroopLocks();
                     if (locks != null)
                     {
-                        foreach (var id in locks)
+                        foreach (string id in locks)
                         {
                             if (!string.IsNullOrEmpty(id))
                             {
@@ -431,8 +680,9 @@ namespace BannerlordSmartSuite.SmartTroop
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                SuiteLogger.DebugLog($"Failed to read locked troop IDs: {ex.Message}");
             }
             return locked;
         }
@@ -448,7 +698,7 @@ namespace BannerlordSmartSuite.SmartTroop
                     var locks = tracker.GetInventoryLocks();
                     if (locks != null)
                     {
-                        foreach (var id in locks)
+                        foreach (string id in locks)
                         {
                             if (!string.IsNullOrEmpty(id))
                             {
@@ -458,8 +708,9 @@ namespace BannerlordSmartSuite.SmartTroop
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                SuiteLogger.DebugLog($"Failed to read locked inventory IDs: {ex.Message}");
             }
             return locked;
         }
@@ -469,7 +720,11 @@ namespace BannerlordSmartSuite.SmartTroop
     {
         public static bool CanTroopBeUpgraded(this TaleWorlds.CampaignSystem.ComponentInterfaces.PartyTroopUpgradeModel model, PartyBase party, CharacterObject troop, CharacterObject target)
         {
-            if (model == null) return true;
+            if (model == null)
+            {
+                return true;
+            }
+
             try
             {
                 return model.CanPartyUpgradeTroopToTarget(party, troop, target);

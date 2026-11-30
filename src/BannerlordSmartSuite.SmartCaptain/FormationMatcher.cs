@@ -1,6 +1,7 @@
-﻿using BannerlordSmartSuite.Core.Config;
-using BannerlordSmartSuite.Core.Safe;
+﻿using BannerlordSmartSuite.Core.Algorithms;
+using BannerlordSmartSuite.Core.Config;
 using BannerlordSmartSuite.Core.Logging;
+using HarmonyLib;
 using System;
 using System.Collections.Generic;
 using TaleWorlds.CampaignSystem;
@@ -25,7 +26,6 @@ namespace BannerlordSmartSuite.SmartCaptain
             var targetFormations = new List<OrderOfBattleFormationItemVM>();
             var availableHeroes = new List<OrderOfBattleHeroItemVM>();
 
-            // If not optimizing main hero, protect any formation currently led by MainHero
             var lockedFormations = new HashSet<OrderOfBattleFormationItemVM>();
             var lockedHeroes = new HashSet<OrderOfBattleHeroItemVM>();
 
@@ -51,7 +51,7 @@ namespace BannerlordSmartSuite.SmartCaptain
 
             foreach (var heroItem in allHeroes)
             {
-                if (heroItem == null || lockedHeroes.Contains(heroItem))
+                if (heroItem == null || heroItem.IsDisabled || heroItem.IsAssignedBeforePlayer || lockedHeroes.Contains(heroItem))
                     continue;
 
                 if (!optimizeMainHero && heroItem.IsMainHero)
@@ -73,16 +73,18 @@ namespace BannerlordSmartSuite.SmartCaptain
                 FormationClass fClass = formItem.Formation != null
                     ? formItem.Formation.PhysicalClass
                     : FormationClass.Infantry;
+                FormationWeaponMix mix = CaptainScoringEngine.AnalyzeFormation(formItem.Formation);
 
                 for (int h = 0; h < nHeroes; h++)
                 {
                     var heroItem = availableHeroes[h];
-                    Hero hero = (heroItem.Agent?.Character as CharacterObject)?.HeroObject;
-                    scores[f, h] = CaptainScoringEngine.ScoreHeroOrAgent(hero, heroItem.Agent, fClass);
+                    Hero hero = ExtractHero(heroItem);
+                    bool hasBanner = heroItem.BannerOfHero != null;
+                    scores[f, h] = CaptainScoringEngine.ScoreHeroOrAgent(hero, heroItem.Agent, fClass, mix, hasBanner);
                 }
             }
 
-            int[] assignment = FindOptimalAssignment(scores, nFormations, nHeroes);
+            int[] assignment = HungarianSolver.SolveMaxAssignment(scores, nFormations, nHeroes, 0f);
             for (int f = 0; f < nFormations; f++)
             {
                 int heroIdx = assignment[f];
@@ -153,16 +155,18 @@ namespace BannerlordSmartSuite.SmartCaptain
             {
                 var form = filteredFormations[f];
                 FormationClass fClass = form.PhysicalClass;
+                FormationWeaponMix mix = CaptainScoringEngine.AnalyzeFormation(form);
 
                 for (int a = 0; a < nAgents; a++)
                 {
                     var agent = filteredAgents[a];
                     Hero hero = (agent.Character as CharacterObject)?.HeroObject;
-                    scores[f, a] = CaptainScoringEngine.ScoreHeroOrAgent(hero, agent, fClass);
+                    bool hasBanner = agent.Banner != null || hero?.BannerItem.Item != null;
+                    scores[f, a] = CaptainScoringEngine.ScoreHeroOrAgent(hero, agent, fClass, mix, hasBanner);
                 }
             }
 
-            int[] assignment = FindOptimalAssignment(scores, nFormations, nAgents);
+            int[] assignment = HungarianSolver.SolveMaxAssignment(scores, nFormations, nAgents, 0f);
             for (int f = 0; f < nFormations; f++)
             {
                 int agentIdx = assignment[f];
@@ -177,120 +181,36 @@ namespace BannerlordSmartSuite.SmartCaptain
 
         public static int[] FindOptimalAssignment(float[,] scoreMatrix, int nRows, int nCols)
         {
-            if (nRows == 0 || nCols == 0) return new int[nRows];
-            int dim = Math.Max(nRows, nCols);
-            float maxVal = 0f;
-            for (int i = 0; i < nRows; i++)
+            return HungarianSolver.SolveMaxAssignment(scoreMatrix, nRows, nCols, 0f);
+        }
+
+        private static Hero ExtractHero(OrderOfBattleHeroItemVM heroItem)
+        {
+            if (heroItem == null)
+                return null;
+
+            if (heroItem.Agent?.Character is CharacterObject agentCharacter)
+                return agentCharacter.HeroObject;
+
+            try
             {
-                for (int j = 0; j < nCols; j++)
-                {
-                    if (scoreMatrix[i, j] > maxVal)
-                        maxVal = scoreMatrix[i, j];
-                }
+                var traverse = Traverse.Create(heroItem);
+                Hero hero = traverse.Property("Hero")?.GetValue<Hero>()
+                    ?? traverse.Field("_hero")?.GetValue<Hero>();
+                if (hero != null)
+                    return hero;
+
+                var character = traverse.Property("Character")?.GetValue<BasicCharacterObject>()
+                    ?? traverse.Field("_character")?.GetValue<BasicCharacterObject>();
+                if (character is CharacterObject charObj)
+                    return charObj.HeroObject;
+            }
+            catch (Exception ex)
+            {
+                SuiteLogger.DebugLog("Failed to extract Hero from OrderOfBattleHeroItemVM: " + ex.Message);
             }
 
-            float[,] cost = new float[dim + 1, dim + 1];
-            for (int i = 1; i <= dim; i++)
-            {
-                for (int j = 1; j <= dim; j++)
-                {
-                    if (i <= nRows && j <= nCols)
-                    {
-                        float s = scoreMatrix[i - 1, j - 1];
-                        cost[i, j] = s > 0 ? (maxVal - s) : (maxVal + 100000f);
-                    }
-                    else
-                    {
-                        cost[i, j] = maxVal + 100000f;
-                    }
-                }
-            }
-
-            float[] u = new float[dim + 1];
-            float[] v = new float[dim + 1];
-            int[] p = new int[dim + 1];
-            int[] way = new int[dim + 1];
-
-            for (int i = 1; i <= dim; i++)
-            {
-                p[0] = i;
-                int j0 = 0;
-                float[] minv = new float[dim + 1];
-                bool[] used = new bool[dim + 1];
-                for (int j = 1; j <= dim; j++)
-                {
-                    minv[j] = float.MaxValue;
-                    used[j] = false;
-                }
-
-                do
-                {
-                    used[j0] = true;
-                    int i0 = p[j0];
-                    float delta = float.MaxValue;
-                    int j1 = 0;
-
-                    for (int j = 1; j <= dim; j++)
-                    {
-                        if (!used[j])
-                        {
-                            float cur = cost[i0, j] - u[i0] - v[j];
-                            if (cur < minv[j])
-                            {
-                                minv[j] = cur;
-                                way[j] = j0;
-                            }
-                            if (minv[j] < delta)
-                            {
-                                delta = minv[j];
-                                j1 = j;
-                            }
-                        }
-                    }
-
-                    for (int j = 0; j <= dim; j++)
-                    {
-                        if (used[j])
-                        {
-                            u[p[j]] += delta;
-                            v[j] -= delta;
-                        }
-                        else
-                        {
-                            minv[j] -= delta;
-                        }
-                    }
-
-                    j0 = j1;
-                } while (p[j0] != 0);
-
-                do
-                {
-                    int j1 = way[j0];
-                    p[j0] = p[j1];
-                    j0 = j1;
-                } while (j0 != 0);
-            }
-
-            int[] result = new int[nRows];
-            for (int j = 1; j <= dim; j++)
-            {
-                int row = p[j] - 1;
-                int col = j - 1;
-                if (row >= 0 && row < nRows)
-                {
-                    if (col < nCols && scoreMatrix[row, col] >= 0f)
-                    {
-                        result[row] = col;
-                    }
-                    else
-                    {
-                        result[row] = -1;
-                    }
-                }
-            }
-
-            return result;
+            return null;
         }
     }
 }

@@ -1,9 +1,11 @@
 ﻿using BannerlordSmartSuite.Core.Config;
-using BannerlordSmartSuite.Core.Safe;
+using BannerlordSmartSuite.Core.Diagnostics;
+using BannerlordSmartSuite.Core.Localization;
 using BannerlordSmartSuite.Core.Logging;
+using HarmonyLib;
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
+using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade.ViewModelCollection.OrderOfBattle;
 
 namespace BannerlordSmartSuite.SmartCaptain
@@ -18,15 +20,18 @@ namespace BannerlordSmartSuite.SmartCaptain
         {
             try
             {
-                OrderOfBattleRanThisMission = true;
                 if (!Settings.Instance.ModEnabled || !Settings.Instance.SmartCaptainEnabled || !Settings.Instance.AutoAssignOnDeployment)
                     return;
 
+                if (Settings.Instance.RequirePlayerGeneral && !__instance.IsPlayerGeneral)
+                    return;
+
+                OrderOfBattleRanThisMission = true;
                 RunSmartCaptainAutoAssign(__instance);
             }
             catch (Exception ex)
             {
-                TaleWorlds.Library.Debug.Print("[BannerlordSmartSuite] Exception in OrderOfBattlePatch.Postfix: " + ex);
+                SuiteLogger.Error("Exception in OrderOfBattlePatch.Postfix:", ex);
             }
         }
 
@@ -78,7 +83,6 @@ namespace BannerlordSmartSuite.SmartCaptain
                 }
             }
 
-            // Also check internal _allHeroes field if available
             try
             {
                 var allHeroesField = Traverse.Create(vm).Field<List<OrderOfBattleHeroItemVM>>("_allHeroes")?.Value;
@@ -91,7 +95,7 @@ namespace BannerlordSmartSuite.SmartCaptain
                     }
                 }
             }
-            catch {}
+            catch { }
 
             if (allHeroes.Count == 0) return;
 
@@ -105,6 +109,24 @@ namespace BannerlordSmartSuite.SmartCaptain
                     AssignCaptainSafe(vm, formationItem, heroItem);
                 }
             }
+
+            SuiteLogger.DebugLog($"OrderOfBattle assigned {matched.Count} captain(s) across {formations.Count} formation(s).");
+
+            if (matched.Count > 0)
+            {
+                SuiteDiagnostics.Record(
+                    "SmartCaptain",
+                    $"Assigned {matched.Count} formation captain(s)",
+                    $"Formations evaluated: {formations.Count}");
+            }
+
+            if (Settings.Instance.ShowCaptainAssignmentSummary && matched.Count > 0)
+            {
+                string summary = SuiteLocalization.Select(
+                    $"[Smart Captain] Assigned {matched.Count} formation captain(s).",
+                    $"[Smart Captain] {matched.Count} formasyon komutanı atandı.");
+                InformationManager.DisplayMessage(new InformationMessage(summary, Color.FromUint(0xFF8CE68C)));
+            }
         }
 
         public static void AssignCaptainSafe(OrderOfBattleVM vm, OrderOfBattleFormationItemVM formationItem, OrderOfBattleHeroItemVM heroItem)
@@ -113,7 +135,6 @@ namespace BannerlordSmartSuite.SmartCaptain
 
             try
             {
-                // If hero was previously assigned to another formation, unassign them first
                 if (heroItem.IsLeadingAFormation && heroItem.CurrentAssignedFormationItem != null && heroItem.CurrentAssignedFormationItem != formationItem)
                 {
                     heroItem.CurrentAssignedFormationItem.UnassignCaptain();
@@ -123,7 +144,6 @@ namespace BannerlordSmartSuite.SmartCaptain
                     heroItem.CurrentAssignedFormationItem.RemoveHeroTroop(heroItem);
                 }
 
-                // If formation already has another captain, clear them
                 if (formationItem.HasCaptain && formationItem.Captain != heroItem)
                 {
                     if (formationItem.Captain != null)
@@ -132,7 +152,6 @@ namespace BannerlordSmartSuite.SmartCaptain
                     formationItem.UnassignCaptain();
                 }
 
-                // Try assigning captain via reflection on OrderOfBattleVM resiliently
                 bool methodInvoked = false;
                 try
                 {
@@ -143,7 +162,7 @@ namespace BannerlordSmartSuite.SmartCaptain
                         methodInvoked = true;
                     }
                 }
-                catch {}
+                catch { }
 
                 if (!methodInvoked && heroItem.Agent != null)
                 {
@@ -156,16 +175,16 @@ namespace BannerlordSmartSuite.SmartCaptain
                             methodInvoked = true;
                         }
                     }
-                    catch {}
+                    catch { }
                 }
 
-                // Always ensure VM states are synchronized
+                // Fallback/sync VM properties directly when reflection does not update them.
                 formationItem.Captain = heroItem;
                 heroItem.SetAssignedFormationItem(formationItem);
             }
             catch (Exception ex)
             {
-                TaleWorlds.Library.Debug.Print("[BannerlordSmartSuite] Error in AssignCaptainSafe: " + ex);
+                SuiteLogger.Error("Error in AssignCaptainSafe:", ex);
             }
         }
     }
@@ -184,7 +203,7 @@ namespace BannerlordSmartSuite.SmartCaptain
                     return;
                 }
             }
-            catch {}
+            catch { }
 
             try
             {
@@ -192,7 +211,7 @@ namespace BannerlordSmartSuite.SmartCaptain
                 heroItem.IsLeadingAFormation = true;
                 heroItem.IsAssignedToAFormation = true;
             }
-            catch {}
+            catch { }
         }
     }
 
@@ -207,11 +226,14 @@ namespace BannerlordSmartSuite.SmartCaptain
                 if (!Settings.Instance.ModEnabled || !Settings.Instance.SmartCaptainEnabled || !Settings.Instance.AutoAssignOnDeployment)
                     return;
 
+                if (Settings.Instance.RequirePlayerGeneral && !__instance.IsPlayerGeneral)
+                    return;
+
                 OrderOfBattlePatch.RunSmartCaptainAutoAssign(__instance);
             }
             catch (Exception ex)
             {
-                TaleWorlds.Library.Debug.Print("[BannerlordSmartSuite] Exception in OrderOfBattleAutoDeployPatch.Postfix: " + ex);
+                SuiteLogger.Error("Exception in OrderOfBattleAutoDeployPatch.Postfix:", ex);
             }
         }
     }

@@ -13,7 +13,7 @@ namespace BannerlordSmartSuite.AutoDualPerks
 
         public override void RegisterPatches(Harmony harmony)
         {
-            PatchClasses(harmony, typeof(PerkVMHasAlternativeAndSelectedPatch), typeof(HeroDeveloperAddPerkPatch));
+            PatchClasses(harmony, typeof(PerkVMHasAlternativeAndSelectedPatch), typeof(HeroDeveloperAddPerkPatch), typeof(PerkVMRefreshPatch));
         }
 
         public override void RegisterCampaignBehaviors(CampaignGameStarter starter)

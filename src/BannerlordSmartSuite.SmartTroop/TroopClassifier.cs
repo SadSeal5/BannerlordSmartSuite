@@ -1,8 +1,4 @@
-﻿using BannerlordSmartSuite.Core.Config;
-using BannerlordSmartSuite.Core.Safe;
-using BannerlordSmartSuite.Core.Logging;
-using System;
-using TaleWorlds.CampaignSystem;
+﻿using TaleWorlds.CampaignSystem;
 using TaleWorlds.Core;
 
 namespace BannerlordSmartSuite.SmartTroop

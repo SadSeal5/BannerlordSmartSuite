@@ -1,11 +1,10 @@
 ﻿using BannerlordSmartSuite.Core.Config;
-using BannerlordSmartSuite.Core.Safe;
 using BannerlordSmartSuite.Core.Logging;
+using BannerlordSmartSuite.Core.Safe;
 using System;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.CampaignSystem.Settlements.Buildings;
-using TaleWorlds.Library;
 
 namespace BannerlordSmartSuite.AutoSettlement
 {
@@ -36,7 +35,7 @@ namespace BannerlordSmartSuite.AutoSettlement
             }
             catch (Exception ex)
             {
-                Debug.Print($"[BannerlordSmartSuite] Error in OnDailyTickSettlement for '{settlement.Name}': {ex.Message}");
+                SuiteLogger.Error($"Error in OnDailyTickSettlement for '{settlement.Name}'.", ex);
             }
         }
 
@@ -55,7 +54,7 @@ namespace BannerlordSmartSuite.AutoSettlement
             }
             catch (Exception ex)
             {
-                Debug.Print($"[BannerlordSmartSuite] Error in OnBuildingLevelChanged for '{town.Name}': {ex.Message}");
+                SuiteLogger.Error($"Error in OnBuildingLevelChanged for '{town.Name}'.", ex);
             }
         }
 

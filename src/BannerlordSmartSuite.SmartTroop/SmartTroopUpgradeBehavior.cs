@@ -1,7 +1,7 @@
 ﻿using BannerlordSmartSuite.Core.Config;
-using BannerlordSmartSuite.Core.Safe;
+using BannerlordSmartSuite.Core.Localization;
 using BannerlordSmartSuite.Core.Logging;
-using System;
+using BannerlordSmartSuite.Core.Safe;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.GameState;
 using TaleWorlds.CampaignSystem.Party;
@@ -86,8 +86,12 @@ namespace BannerlordSmartSuite.SmartTroop
                 Input.IsKeyDown(InputKey.LeftShift) &&
                 Input.IsKeyPressed(InputKey.U))
             {
-                int upgraded = TroopUpgradeManager.RunUpgrade();
-                InformationManager.DisplayMessage(new InformationMessage($"[Smart Troop Upgrade] Manual upgrade processed: {upgraded} troop(s) upgraded."));
+                int upgraded = TroopUpgradeManager.RunUpgrade(showSummary: false);
+                SuiteLogger.DebugLog($"Manual upgrade hotkey triggered: {upgraded} troop(s) upgraded.");
+                string message = SuiteLocalization.Select(
+                    $"[Smart Troop Upgrade] Manual upgrade processed: {upgraded} troop(s) upgraded.",
+                    $"[Akıllı Birlik Terfi] Manuel terfi tamamlandı: {upgraded} birlik terfi ettirildi.");
+                InformationManager.DisplayMessage(new InformationMessage(message));
             }
         }
     }

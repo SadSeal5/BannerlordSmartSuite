@@ -1,8 +1,10 @@
 ﻿using BannerlordSmartSuite.Core.Config;
-using BannerlordSmartSuite.Core.Safe;
+using BannerlordSmartSuite.Core.Diagnostics;
+using BannerlordSmartSuite.Core.Localization;
 using BannerlordSmartSuite.Core.Logging;
 using System;
 using System.Collections.Generic;
+using TaleWorlds.CampaignSystem;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
@@ -15,6 +17,13 @@ namespace BannerlordSmartSuite.SmartCaptain
 
         public override MissionBehaviorType BehaviorType => MissionBehaviorType.Other;
 
+        public override void OnBehaviorInitialize()
+        {
+            base.OnBehaviorInitialize();
+            OrderOfBattlePatch.OrderOfBattleRanThisMission = false;
+            _initialAutoAssignDone = false;
+        }
+
         public override void OnDeploymentFinished()
         {
             base.OnDeploymentFinished();
@@ -25,7 +34,7 @@ namespace BannerlordSmartSuite.SmartCaptain
             }
             catch (Exception ex)
             {
-                Debug.Print("[BannerlordSmartSuite] Exception in OnDeploymentFinished: " + ex);
+                SuiteLogger.Error("Exception in OnDeploymentFinished:", ex);
             }
         }
 
@@ -39,7 +48,7 @@ namespace BannerlordSmartSuite.SmartCaptain
             }
             catch (Exception ex)
             {
-                Debug.Print("[BannerlordSmartSuite] Exception in AfterStart: " + ex);
+                SuiteLogger.Error("Exception in AfterStart:", ex);
             }
         }
 
@@ -62,12 +71,14 @@ namespace BannerlordSmartSuite.SmartCaptain
                 if (formation == null || formation.CountOfUnits <= 0 || formation.Captain != affectedAgent)
                     return;
 
-                // The current captain of this formation fell in battle!
+                if (Settings.Instance.RequirePlayerGeneral && (formation.Team == null || !formation.Team.IsPlayerGeneral))
+                    return;
+
                 Agent nextCaptain = null;
                 float bestScore = 0f;
                 FormationClass fClass = formation.PhysicalClass;
+                FormationWeaponMix mix = CaptainScoringEngine.AnalyzeFormation(formation);
 
-                // 1. Search for next best living hero within the same formation
                 formation.ApplyActionOnEachUnit(agent =>
                 {
                     if (agent != null && agent.IsActive() && agent.IsHero && agent != affectedAgent)
@@ -75,7 +86,9 @@ namespace BannerlordSmartSuite.SmartCaptain
                         if (!Settings.Instance.OptimizeMainHero && agent.IsMainAgent)
                             return;
 
-                        float score = CaptainScoringEngine.ScoreAgent(agent, fClass);
+                        Hero hero = (agent.Character as CharacterObject)?.HeroObject;
+                        bool hasBanner = agent.Banner != null || hero?.BannerItem.Item != null;
+                        float score = CaptainScoringEngine.ScoreHeroOrAgent(hero, agent, fClass, mix, hasBanner);
                         if (score > bestScore)
                         {
                             bestScore = score;
@@ -84,7 +97,6 @@ namespace BannerlordSmartSuite.SmartCaptain
                     }
                 });
 
-                // 2. If no living hero is in the formation, check other heroes on the team not currently leading a formation
                 if (nextCaptain == null && affectedAgent.Team != null)
                 {
                     foreach (Agent teamAgent in affectedAgent.Team.ActiveAgents)
@@ -97,7 +109,9 @@ namespace BannerlordSmartSuite.SmartCaptain
                             if (teamAgent.Formation != null && teamAgent.Formation.Captain == teamAgent)
                                 continue;
 
-                            float score = CaptainScoringEngine.ScoreAgent(teamAgent, fClass);
+                            Hero hero = (teamAgent.Character as CharacterObject)?.HeroObject;
+                            bool hasBanner = teamAgent.Banner != null || hero?.BannerItem.Item != null;
+                            float score = CaptainScoringEngine.ScoreHeroOrAgent(hero, teamAgent, fClass, mix, hasBanner);
                             if (score > bestScore)
                             {
                                 bestScore = score;
@@ -107,7 +121,6 @@ namespace BannerlordSmartSuite.SmartCaptain
                     }
                 }
 
-                // Assign the successor
                 if (nextCaptain != null)
                 {
                     formation.Captain = nextCaptain;
@@ -116,37 +129,35 @@ namespace BannerlordSmartSuite.SmartCaptain
                         nextCaptain.Formation = formation;
                     }
 
-                    // If infantry and setting requires dismounting, ensure successor is dismounted
-                    if (Settings.Instance.DismountMountedInfantryCaptains && fClass == FormationClass.Infantry && nextCaptain.HasMount)
+                    if (Settings.Instance.DismountMountedInfantryCaptains
+                        && CaptainScoringEngine.NormalizeFormationClass(fClass) == FormationClass.Infantry
+                        && nextCaptain.HasMount)
                     {
                         if (!nextCaptain.IsMainAgent || Settings.Instance.DismountPlayerIfInfantryCaptain)
                         {
-                            try
-                            {
-                                var mount = nextCaptain.MountAgent;
-                                if (mount != null)
-                                {
-                                    nextCaptain.Mount(null);
-                                    mount.FadeOut(false, true);
-                                }
-                            }
-                            catch {}
+                            DismountAgentSafe(nextCaptain);
                         }
                     }
 
+                    SuiteLogger.DebugLog($"Succession: {affectedAgent.Name} -> {nextCaptain.Name} ({formation.PhysicalClass}).");
+                    SuiteDiagnostics.Record(
+                        "SmartCaptain",
+                        $"Succession: {affectedAgent.Name} -> {nextCaptain.Name}",
+                        $"Formation: {formation.PhysicalClass}");
+
                     try
                     {
-                        InformationManager.DisplayMessage(new InformationMessage(
+                        string message = SuiteLocalization.Select(
                             $"{affectedAgent.Name} fell! {nextCaptain.Name} has assumed command of the {formation.PhysicalClass} formation.",
-                            Color.FromUint(0xFFD700FF)
-                        ));
+                            $"{affectedAgent.Name} düştü! {nextCaptain.Name}, {formation.PhysicalClass} formasyonunun komutasını devraldı.");
+                        InformationManager.DisplayMessage(new InformationMessage(message, Color.FromUint(0xFFD700FF)));
                     }
-                    catch {}
+                    catch { }
                 }
             }
             catch (Exception ex)
             {
-                Debug.Print("[BannerlordSmartSuite] Exception in OnAgentRemoved: " + ex);
+                SuiteLogger.Error("Exception in OnAgentRemoved:", ex);
             }
         }
 
@@ -204,12 +215,15 @@ namespace BannerlordSmartSuite.SmartCaptain
             if (ShouldSkipMission())
                 return;
 
-            // If Order of Battle ran, captains were already assigned
+            // If Order of Battle already ran, preserve player/OOB assignments.
             if (OrderOfBattlePatch.OrderOfBattleRanThisMission)
                 return;
 
             Team playerTeam = Mission?.PlayerTeam;
             if (playerTeam == null)
+                return;
+
+            if (Settings.Instance.RequirePlayerGeneral && !playerTeam.IsPlayerGeneral)
                 return;
 
             var targetFormations = new List<Formation>();
@@ -253,6 +267,8 @@ namespace BannerlordSmartSuite.SmartCaptain
                     }
                 }
             }
+
+            SuiteLogger.DebugLog($"Mission fallback assigned {matched.Count} captain(s).");
         }
 
         private void ApplyDismountInfantryCaptains()
@@ -267,9 +283,13 @@ namespace BannerlordSmartSuite.SmartCaptain
             if (playerTeam == null)
                 return;
 
+            if (Settings.Instance.RequirePlayerGeneral && !playerTeam.IsPlayerGeneral)
+                return;
+
             foreach (var formation in playerTeam.FormationsIncludingEmpty)
             {
-                if (formation != null && formation.CountOfUnits > 0 && formation.PhysicalClass == FormationClass.Infantry)
+                if (formation != null && formation.CountOfUnits > 0
+                    && CaptainScoringEngine.NormalizeFormationClass(formation.PhysicalClass) == FormationClass.Infantry)
                 {
                     Agent captain = formation.Captain;
                     if (captain != null && captain.IsActive() && captain.HasMount)
@@ -277,21 +297,26 @@ namespace BannerlordSmartSuite.SmartCaptain
                         if (captain.IsMainAgent && !Settings.Instance.DismountPlayerIfInfantryCaptain)
                             continue;
 
-                        try
-                        {
-                            var mount = captain.MountAgent;
-                            if (mount != null)
-                            {
-                                captain.Mount(null);
-                                mount.FadeOut(false, true);
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            Debug.Print("[BannerlordSmartSuite] Exception dismounting infantry captain: " + ex);
-                        }
+                        DismountAgentSafe(captain);
                     }
                 }
+            }
+        }
+
+        private static void DismountAgentSafe(Agent agent)
+        {
+            try
+            {
+                var mount = agent.MountAgent;
+                if (mount != null)
+                {
+                    agent.Mount(null);
+                    mount.FadeOut(false, true);
+                }
+            }
+            catch (Exception ex)
+            {
+                SuiteLogger.Error("Exception dismounting infantry captain:", ex);
             }
         }
     }

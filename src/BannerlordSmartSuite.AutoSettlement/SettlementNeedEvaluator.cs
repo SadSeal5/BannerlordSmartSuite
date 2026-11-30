@@ -1,9 +1,12 @@
 ﻿using BannerlordSmartSuite.Core.Config;
-using BannerlordSmartSuite.Core.Safe;
+using BannerlordSmartSuite.Core.Diagnostics;
+using BannerlordSmartSuite.Core.Localization;
 using BannerlordSmartSuite.Core.Logging;
+using BannerlordSmartSuite.Core.Safe;
 using System;
 using System.Linq;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.CampaignSystem.Settlements.Buildings;
 using TaleWorlds.Library;
@@ -27,12 +30,17 @@ namespace BannerlordSmartSuite.AutoSettlement
                     if (town.BuildingsInProgress.Count > 0)
                     {
                         town.BuildingsInProgress.Clear();
+                        SuiteDiagnostics.Record(
+                            "AutoSettlement",
+                            $"Paused construction at {town.Name} due to rebellion risk",
+                            $"Loyalty: {town.Loyalty:F0}");
                         if (Settings.Instance.SettlementNotificationsEnabled)
                         {
-                            InformationManager.DisplayMessage(new InformationMessage(
+                            string pauseMessage = SuiteLocalization.Select(
                                 $"[Smart Settlement] Construction paused at {town.Name} to address rebellion risk (Loyalty: {town.Loyalty:F0}).",
-                                Color.FromUint(0xFFFF4500)
-                            ));
+                                $"[Smart Settlement] İsyan riskini önlemek için {town.Name} inşaatları duraklatıldı (Sadakat: {town.Loyalty:F0})."
+                            );
+                            InformationManager.DisplayMessage(new InformationMessage(pauseMessage, Color.FromUint(0xFFFF4500)));
                         }
                     }
                     return;
@@ -40,116 +48,159 @@ namespace BannerlordSmartSuite.AutoSettlement
 
                 if (town.Loyalty <= 35f)
                 {
-                    // While loyalty is recovering between 25 and 35, prevent queueing so daily project continues boosting loyalty
+                    // Keep queue clear while loyalty recovers so daily festivals remain active
                     return;
                 }
             }
 
-            if (town.BuildingsInProgress.Count >= Settings.Instance.MaxBuildingQueueDepth)
-                return;
-
             try
             {
-                var candidates = town.Buildings
-                    .Where(b => !b.BuildingType.IsDailyProject && b.CurrentLevel < BuildingType.MaxLevel && !town.BuildingsInProgress.Contains(b))
-                    .ToList();
-
-                if (candidates.Count == 0)
-                    return;
-
-                Building bestBuilding = null;
-                float highestScore = float.MinValue;
-
-                foreach (var candidate in candidates)
+                while (town.BuildingsInProgress.Count < Settings.Instance.MaxBuildingQueueDepth)
                 {
-                    float score = CalculateScore(candidate, town);
-                    if (score > highestScore)
+                    var candidates = town.Buildings
+                        .Where(b => !b.BuildingType.IsDailyProject && b.CurrentLevel < BuildingType.MaxLevel && !town.BuildingsInProgress.Contains(b))
+                        .ToList();
+
+                    if (candidates.Count == 0)
+                        break;
+
+                    GetQueuedCrisisCoverage(town, out bool queuedHasLoyalty, out bool queuedHasFood, out bool queuedHasSecurity);
+
+                    Building bestBuilding = null;
+                    float highestScore = float.MinValue;
+
+                    foreach (var candidate in candidates)
                     {
-                        highestScore = score;
-                        bestBuilding = candidate;
+                        float score = CalculateScore(candidate, town, queuedHasLoyalty, queuedHasFood, queuedHasSecurity);
+                        if (score > highestScore)
+                        {
+                            highestScore = score;
+                            bestBuilding = candidate;
+                        }
                     }
-                }
 
-                if (bestBuilding != null)
-                {
+                    if (bestBuilding == null)
+                        break;
+
                     town.BuildingsInProgress.Enqueue(bestBuilding);
+                    SuiteDiagnostics.Record(
+                        "AutoSettlement",
+                        $"Queued {bestBuilding.Name} (Tier {bestBuilding.CurrentLevel + 1}) in {town.Name}",
+                        $"Score: {highestScore:F1}");
 
                     if (Settings.Instance.SettlementNotificationsEnabled)
                     {
                         NotificationHelper.NotifyAutoQueued(town, bestBuilding);
                     }
                 }
+
+                if (town.BuildingsInProgress.Count > 0)
+                {
+                    TryAutoBoostConstructionFund(town);
+                }
             }
             catch (Exception ex)
             {
-                Debug.Print($"[BannerlordSmartSuite] Error evaluating settlement needs for '{town.Name}': {ex.Message}");
+                SuiteLogger.Error($"Error evaluating settlement needs for '{town.Name}'.", ex);
             }
         }
 
-        public static float CalculateScore(Building candidate, Town town)
+        public static float CalculateScore(
+            Building candidate,
+            Town town,
+            bool queuedHasLoyalty = false,
+            bool queuedHasFood = false,
+            bool queuedHasSecurity = false)
         {
-            float score = 100f;
+            if (candidate == null || candidate.BuildingType == null || town == null)
+                return 0f;
+
             var bType = candidate.BuildingType;
+            var input = new SettlementScoreInput(
+                loyalty: town.Loyalty,
+                loyaltyChange: town.LoyaltyChange,
+                loyaltyCriticalThreshold: Settings.Instance.LoyaltyCriticalThreshold,
+                foodStocks: town.FoodStocks,
+                foodChange: town.FoodChange,
+                foodDeficitThreshold: Settings.Instance.FoodDeficitThreshold,
+                security: town.Security,
+                securityCriticalThreshold: Settings.Instance.SecurityCriticalThreshold,
+                isAtWar: IsAtWar(town),
+                currentLevel: candidate.CurrentLevel,
+                hasLoyaltyEffect: bType.HasEffect(BuildingEffectEnum.Loyalty),
+                hasFoodProductionEffect: bType.HasEffect(BuildingEffectEnum.FoodProduction),
+                hasFoodStockEffect: bType.HasEffect(BuildingEffectEnum.FoodStock),
+                hasSecurityEffect: bType.HasEffect(BuildingEffectEnum.SecurityPerDay),
+                hasConstructionEffect: bType.HasEffect(BuildingEffectEnum.ConstructionPerDay),
+                isFortification: IsFortificationBuilding(candidate),
+                hasEconomyEffect: bType.HasEffect(BuildingEffectEnum.Prosperity) || bType.HasEffect(BuildingEffectEnum.TaxPerDay),
+                hasGarrisonEffect: bType.HasEffect(BuildingEffectEnum.GarrisonCapacity) || bType.HasEffect(BuildingEffectEnum.ExperiencePerDay),
+                queuedHasLoyalty: queuedHasLoyalty,
+                queuedHasFood: queuedHasFood,
+                queuedHasSecurity: queuedHasSecurity
+            );
 
-            // 1. Loyalty crisis
-            if (town.Loyalty < Settings.Instance.LoyaltyCriticalThreshold && bType.HasEffect(BuildingEffectEnum.Loyalty))
-            {
-                score += 1000f * (Settings.Instance.LoyaltyCriticalThreshold - town.Loyalty + 5f);
-            }
-            if (town.LoyaltyChange < 0f && town.Loyalty < 50f && bType.HasEffect(BuildingEffectEnum.Loyalty))
-            {
-                score += 400f;
-            }
+            return SettlementScoring.CalculateScore(in input);
+        }
 
-            // 2. Food crisis
-            bool hasFoodEffect = bType.HasEffect(BuildingEffectEnum.FoodProduction) || bType.HasEffect(BuildingEffectEnum.FoodStock);
-            if (town.FoodStocks < Settings.Instance.FoodDeficitThreshold && hasFoodEffect)
-            {
-                score += 600f * (Settings.Instance.FoodDeficitThreshold - town.FoodStocks + 5f);
-            }
-            if (town.FoodChange < 0f && hasFoodEffect)
-            {
-                score += 350f;
-            }
+        public static float CalculateScore(in SettlementScoreInput input)
+        {
+            return SettlementScoring.CalculateScore(in input);
+        }
 
-            // 3. Security crisis
-            if (town.Security < Settings.Instance.SecurityCriticalThreshold && bType.HasEffect(BuildingEffectEnum.SecurityPerDay))
-            {
-                score += 300f * (Settings.Instance.SecurityCriticalThreshold - town.Security + 5f);
-            }
+        private static void GetQueuedCrisisCoverage(
+            Town town,
+            out bool queuedHasLoyalty,
+            out bool queuedHasFood,
+            out bool queuedHasSecurity)
+        {
+            queuedHasLoyalty = false;
+            queuedHasFood = false;
+            queuedHasSecurity = false;
 
-            // 4. Construction lever (Mason / Workshop)
-            if (town.Loyalty >= 40f && town.FoodChange >= 0f && bType.HasEffect(BuildingEffectEnum.ConstructionPerDay))
+            foreach (var queued in town.BuildingsInProgress)
             {
-                score += 250f;
-            }
+                var qType = queued?.BuildingType;
+                if (qType == null)
+                    continue;
 
-            // 5. Fortifications (Walls)
-            if (IsFortificationBuilding(candidate))
+                if (qType.HasEffect(BuildingEffectEnum.Loyalty))
+                    queuedHasLoyalty = true;
+
+                if (qType.HasEffect(BuildingEffectEnum.FoodProduction) || qType.HasEffect(BuildingEffectEnum.FoodStock))
+                    queuedHasFood = true;
+
+                if (qType.HasEffect(BuildingEffectEnum.SecurityPerDay))
+                    queuedHasSecurity = true;
+            }
+        }
+
+        private static void TryAutoBoostConstructionFund(Town town)
+        {
+            Hero mainHero = CampaignSafe.MainHero ?? Hero.MainHero;
+            if (!Settings.Instance.AutoBoostConstructionFund || mainHero == null)
+                return;
+
+            int fundAmount = Settings.Instance.AutoBoostFundAmount;
+            if (fundAmount <= 0)
+                return;
+
+            if (mainHero.Gold > Settings.Instance.AutoBoostMinPlayerGold &&
+                mainHero.Gold >= fundAmount &&
+                town.BoostBuildingProcess < fundAmount)
             {
-                if (IsAtWar(town))
+                GiveGoldAction.ApplyBetweenCharacters(mainHero, null, fundAmount, false);
+                town.BoostBuildingProcess += fundAmount;
+                SuiteDiagnostics.Record(
+                    "AutoSettlement",
+                    $"Boosted construction fund at {town.Name} by {fundAmount} gold",
+                    $"Reserve: {town.BoostBuildingProcess}");
+
+                if (Settings.Instance.SettlementNotificationsEnabled)
                 {
-                    score += 200f;
-                }
-                if (candidate.CurrentLevel == 0)
-                {
-                    score += 150f;
+                    NotificationHelper.NotifyConstructionBoost(town, fundAmount);
                 }
             }
-
-            // 6. Economy & Prosperity
-            if (bType.HasEffect(BuildingEffectEnum.Prosperity) || bType.HasEffect(BuildingEffectEnum.TaxPerDay))
-            {
-                score += 100f;
-            }
-
-            // 7. Garrison & Training
-            if (bType.HasEffect(BuildingEffectEnum.GarrisonCapacity) || bType.HasEffect(BuildingEffectEnum.ExperiencePerDay))
-            {
-                score += 80f;
-            }
-
-            return score;
         }
 
         private static bool IsFortificationBuilding(Building building)

@@ -1,7 +1,10 @@
 ﻿using BannerlordSmartSuite.Core.Config;
-using BannerlordSmartSuite.Core.Safe;
+using BannerlordSmartSuite.Core.Diagnostics;
+using BannerlordSmartSuite.Core.Localization;
 using BannerlordSmartSuite.Core.Logging;
+using BannerlordSmartSuite.Core.Safe;
 using System;
+using System.Collections.Generic;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.CharacterDevelopment;
 using TaleWorlds.Core;
@@ -66,10 +69,14 @@ namespace BannerlordSmartSuite.AutoDualPerks
                 {
                     CheckAndGrantPerksForSkill(hero, skill);
                 }
+                else if (hero.IsLord && !hero.IsChild && !isPlayer && !isCompanionOrClan && Settings.Instance.DualPerksApplyToAILords)
+                {
+                    CheckAndGrantPerksForSkill(hero, skill, notify: false);
+                }
             }
             catch (Exception ex)
             {
-                Debug.Print("[BannerlordSmartSuite] Error in OnHeroGainedSkill: " + ex.Message);
+                SuiteLogger.Error("[AutoDualPerks] Error in OnHeroGainedSkill:", ex);
             }
         }
 
@@ -80,58 +87,73 @@ namespace BannerlordSmartSuite.AutoDualPerks
 
             try
             {
+                var visited = new HashSet<Hero>();
                 Hero mainHero = CampaignSafe.MainHero;
-                if (Settings.Instance.DualPerksApplyToPlayer && mainHero != null)
+                if (Settings.Instance.DualPerksApplyToPlayer && mainHero != null && visited.Add(mainHero))
                 {
                     CheckAndGrantAllPerks(mainHero);
                 }
 
                 Clan playerClan = CampaignSafe.PlayerClan;
-                if (Settings.Instance.DualPerksApplyToCompanions && playerClan != null)
+                if (Settings.Instance.DualPerksApplyToCompanions && playerClan != null && playerClan.Heroes != null)
                 {
-                    if (playerClan.Heroes != null)
+                    foreach (Hero hero in playerClan.Heroes)
                     {
-                        foreach (Hero hero in playerClan.Heroes)
+                        if (hero != null && hero != mainHero && hero.IsAlive && visited.Add(hero))
                         {
-                            if (hero != null && hero != mainHero && hero.IsAlive)
-                            {
-                                CheckAndGrantAllPerks(hero);
-                            }
+                            CheckAndGrantAllPerks(hero);
                         }
                     }
+                }
 
-                    if (playerClan.Companions != null)
+                if (Settings.Instance.DualPerksApplyToAILords && Hero.AllAliveHeroes != null)
+                {
+                    foreach (Hero hero in Hero.AllAliveHeroes)
                     {
-                        foreach (Hero companion in playerClan.Companions)
+                        if (hero == null || !hero.IsAlive || !hero.IsLord || hero.IsChild)
+                            continue;
+
+                        if (CampaignSafe.IsPlayer(hero) || CampaignSafe.IsCompanionOrClan(hero))
+                            continue;
+
+                        if (visited.Add(hero))
                         {
-                            if (companion != null && companion.IsAlive)
-                            {
-                                CheckAndGrantAllPerks(companion);
-                            }
+                            CheckAndGrantAllPerks(hero, notify: false);
                         }
                     }
                 }
             }
             catch (Exception ex)
             {
-                Debug.Print("[BannerlordSmartSuite] Error in CheckAndGrantEligibleHeroes: " + ex.Message);
+                SuiteLogger.Error("[AutoDualPerks] Error in CheckAndGrantEligibleHeroes:", ex);
             }
         }
 
-        public static void CheckAndGrantAllPerks(Hero hero)
+        public static void CheckAndGrantAllPerks(Hero hero, bool notify = true)
         {
-            if (hero == null || hero.HeroDeveloper == null) return;
-            if (PerkObject.All == null) return;
+            GrantPerksInternal(hero, skillFilter: null, notify);
+        }
+
+        public static void CheckAndGrantPerksForSkill(Hero hero, SkillObject skill, bool notify = true)
+        {
+            if (skill == null) return;
+            GrantPerksInternal(hero, skill, notify);
+        }
+
+        private static void GrantPerksInternal(Hero hero, SkillObject skillFilter, bool notify)
+        {
+            if (hero == null || hero.HeroDeveloper == null || PerkObject.All == null) return;
 
             int grantMode = Settings.Instance.PerkGrantMode?.SelectedIndex ?? 0;
+            int cachedSkillValue = skillFilter != null ? hero.GetSkillValue(skillFilter) : 0;
             int perksGranted = 0;
 
             if (grantMode == 0)
             {
-                // Paired Choice (When Picked)
                 foreach (PerkObject perk in PerkObject.All)
                 {
                     if (perk == null || perk.AlternativePerk == null || perk.AlternativePerk == perk) continue;
+                    if (skillFilter != null && perk.Skill != skillFilter) continue;
 
                     if (hero.GetPerkValue(perk) && !hero.GetPerkValue(perk.AlternativePerk))
                     {
@@ -142,66 +164,12 @@ namespace BannerlordSmartSuite.AutoDualPerks
             }
             else
             {
-                // Full Auto Unlock (By Skill Level)
                 foreach (PerkObject perk in PerkObject.All)
                 {
                     if (perk == null || perk.Skill == null) continue;
+                    if (skillFilter != null && perk.Skill != skillFilter) continue;
 
-                    if (hero.GetSkillValue(perk.Skill) >= perk.RequiredSkillValue)
-                    {
-                        if (!hero.GetPerkValue(perk))
-                        {
-                            hero.HeroDeveloper.AddPerk(perk);
-                            perksGranted++;
-                        }
-                        if (perk.AlternativePerk != null && perk.AlternativePerk != perk && !hero.GetPerkValue(perk.AlternativePerk))
-                        {
-                            hero.HeroDeveloper.AddPerk(perk.AlternativePerk);
-                            perksGranted++;
-                        }
-                    }
-                }
-            }
-
-            if (perksGranted > 0 && Settings.Instance.PerkNotificationsEnabled)
-            {
-                InformationManager.DisplayMessage(new InformationMessage(
-                    $"[Auto Dual Perks] Granted {perksGranted} perk{(perksGranted > 1 ? "s" : "")} to {hero.Name}.",
-                    Color.FromUint(0x40E0D0FF)
-                ));
-            }
-        }
-
-        public static void CheckAndGrantPerksForSkill(Hero hero, SkillObject skill)
-        {
-            if (hero == null || hero.HeroDeveloper == null || skill == null) return;
-            if (PerkObject.All == null) return;
-
-            int grantMode = Settings.Instance.PerkGrantMode?.SelectedIndex ?? 0;
-            int skillValue = hero.GetSkillValue(skill);
-            int perksGranted = 0;
-
-            if (grantMode == 0)
-            {
-                // Paired Choice (When Picked)
-                foreach (PerkObject perk in PerkObject.All)
-                {
-                    if (perk == null || perk.Skill != skill || perk.AlternativePerk == null || perk.AlternativePerk == perk) continue;
-
-                    if (hero.GetPerkValue(perk) && !hero.GetPerkValue(perk.AlternativePerk))
-                    {
-                        hero.HeroDeveloper.AddPerk(perk.AlternativePerk);
-                        perksGranted++;
-                    }
-                }
-            }
-            else
-            {
-                // Full Auto Unlock (By Skill Level)
-                foreach (PerkObject perk in PerkObject.All)
-                {
-                    if (perk == null || perk.Skill != skill) continue;
-
+                    int skillValue = skillFilter != null ? cachedSkillValue : hero.GetSkillValue(perk.Skill);
                     if (skillValue >= perk.RequiredSkillValue)
                     {
                         if (!hero.GetPerkValue(perk))
@@ -218,10 +186,22 @@ namespace BannerlordSmartSuite.AutoDualPerks
                 }
             }
 
-            if (perksGranted > 0 && Settings.Instance.PerkNotificationsEnabled)
+            if (perksGranted > 0 && (CampaignSafe.IsPlayer(hero) || CampaignSafe.IsCompanionOrClan(hero)))
             {
-                InformationManager.DisplayMessage(new InformationMessage(
+                string detail = skillFilter != null ? $"Skill: {skillFilter.Name}" : "All skills";
+                SuiteDiagnostics.Record(
+                    "AutoDualPerks",
+                    $"Granted {perksGranted} dual perk(s) to {hero.Name}",
+                    detail);
+            }
+
+            if (notify && perksGranted > 0 && Settings.Instance.PerkNotificationsEnabled)
+            {
+                string message = SuiteLocalization.Select(
                     $"[Auto Dual Perks] Granted {perksGranted} perk{(perksGranted > 1 ? "s" : "")} to {hero.Name}.",
+                    $"[Auto Dual Perks] {hero.Name} için {perksGranted} beceri avantajı açıldı.");
+                InformationManager.DisplayMessage(new InformationMessage(
+                    message,
                     Color.FromUint(0x40E0D0FF)
                 ));
             }
