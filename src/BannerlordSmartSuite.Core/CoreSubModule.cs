@@ -4,6 +4,7 @@ using TaleWorlds.CampaignSystem;
 using TaleWorlds.Core;
 using TaleWorlds.MountAndBlade;
 using BannerlordSmartSuite.Core.Config;
+using BannerlordSmartSuite.Core.Diagnostics;
 using BannerlordSmartSuite.Core.Logging;
 using BannerlordSmartSuite.Core.Plugins;
 
@@ -20,7 +21,8 @@ namespace BannerlordSmartSuite.Core
             base.OnSubModuleLoad();
             try
             {
-                SuiteLogger.Log("Initializing BannerlordSmartSuite Core Kernel v1.3.0...");
+                SuiteLogger.Log("Initializing BannerlordSmartSuite Core Kernel v1.4.0...");
+                SuiteDiagnostics.IsEnabledProvider = () => Settings.Instance == null || Settings.Instance.DiagnosticsEnabled;
                 _harmony = new Harmony(HarmonyId);
                 _kernelContext = new KernelContext(_harmony, Settings.Instance);
 

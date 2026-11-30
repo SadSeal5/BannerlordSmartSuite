@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.Core;
 
@@ -51,6 +52,33 @@ namespace BannerlordSmartSuite.Core.Safe
             Clan playerClan = PlayerClan;
             if (playerClan == null) return false;
             return hero.Clan == playerClan || hero.CompanionOf == playerClan;
+        }
+
+        /// <summary>
+        /// Returns case-insensitive StringIds of locked inventory items from the campaign view tracker, or an empty set if unavailable.
+        /// </summary>
+        public static HashSet<string> GetLockedInventoryIds()
+        {
+            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                IEnumerable<string> locks = Campaign.Current?.GetCampaignBehavior<IViewDataTracker>()?.GetInventoryLocks();
+                if (locks != null)
+                {
+                    foreach (string id in locks)
+                    {
+                        if (!string.IsNullOrEmpty(id))
+                        {
+                            result.Add(id);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return result;
         }
     }
 }

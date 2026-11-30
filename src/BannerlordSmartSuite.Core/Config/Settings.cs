@@ -39,6 +39,10 @@ namespace BannerlordSmartSuite.Core.Config
         [SettingPropertyGroup("General")]
         public bool DebugLogging { get; set; } = false;
 
+        [SettingPropertyDropdown("Language", Order = 2, RequireRestart = false, HintText = "Language for Smart Suite notifications and UI text. Auto uses the game language.")]
+        [SettingPropertyGroup("General")]
+        public Dropdown<string> Language { get; set; } = new Dropdown<string>(new string[] { "Auto", "English", "Türkçe" }, 0);
+
         #endregion
 
         #region 1. Smart Captain
@@ -74,6 +78,18 @@ namespace BannerlordSmartSuite.Core.Config
         [SettingPropertyBool("Weight Captain Survivability", Order = 7, RequireRestart = false, HintText = "Factor hero armor and durability into captain score so resilient leaders are favored.")]
         [SettingPropertyGroup("1. Smart Captain")]
         public bool WeightCaptainSurvivability { get; set; } = true;
+
+        [SettingPropertyBool("Require Player General", Order = 8, RequireRestart = false, HintText = "Require the player party to be the army/battle general before auto-assigning captains.")]
+        [SettingPropertyGroup("1. Smart Captain")]
+        public bool RequirePlayerGeneral { get; set; } = true;
+
+        [SettingPropertyBool("Show Captain Assignment Summary", Order = 9, RequireRestart = false, HintText = "Display a summary notification of assigned formation captains on deployment.")]
+        [SettingPropertyGroup("1. Smart Captain")]
+        public bool ShowCaptainAssignmentSummary { get; set; } = false;
+
+        [SettingPropertyBool("Weight Banner Bonus", Order = 10, RequireRestart = false, HintText = "Factor equipped banner bonuses into captain scoring for matching formations.")]
+        [SettingPropertyGroup("1. Smart Captain")]
+        public bool WeightBannerBonus { get; set; } = true;
 
         #endregion
 
@@ -114,6 +130,22 @@ namespace BannerlordSmartSuite.Core.Config
         [SettingPropertyDropdown("Castle Default Daily Project", Order = 8, RequireRestart = false, HintText = "Default daily project for castles when healthy.")]
         [SettingPropertyGroup("2. Auto Settlement Builder")]
         public Dropdown<string> CastleDefaultProject { get; set; } = new Dropdown<string>(new string[] { "Militia", "Housing", "Irrigation", "KeepCurrent" }, 0);
+
+        [SettingPropertyBool("Auto Boost Construction Fund", Order = 9, RequireRestart = false, HintText = "Automatically inject gold into settlement construction reserves when player gold exceeds the minimum threshold.")]
+        [SettingPropertyGroup("2. Auto Settlement Builder")]
+        public bool AutoBoostConstructionFund { get; set; } = false;
+
+        [SettingPropertyInteger("Auto Boost Minimum Player Gold", 0, 2000000, "0", Order = 10, RequireRestart = false, HintText = "Minimum player gold required before auto-boosting settlement construction funds.")]
+        [SettingPropertyGroup("2. Auto Settlement Builder")]
+        public int AutoBoostMinPlayerGold { get; set; } = 150000;
+
+        [SettingPropertyInteger("Auto Boost Fund Amount", 1000, 50000, "0", Order = 11, RequireRestart = false, HintText = "Gold amount to deposit when auto-boosting a settlement's construction fund.")]
+        [SettingPropertyGroup("2. Auto Settlement Builder")]
+        public int AutoBoostFundAmount { get; set; } = 10000;
+
+        [SettingPropertyFloatingInteger("Daily Project Hysteresis", 0f, 25f, "#0", Order = 12, RequireRestart = false, HintText = "Buffer margin above critical thresholds before switching away from crisis daily projects.")]
+        [SettingPropertyGroup("2. Auto Settlement Builder")]
+        public float DailyProjectHysteresis { get; set; } = 10f;
 
         #endregion
 
@@ -199,6 +231,22 @@ namespace BannerlordSmartSuite.Core.Config
         [SettingPropertyGroup("3. Smart Troop Upgrade")]
         public bool UpgradeGarrisons { get; set; } = false;
 
+        [SettingPropertyDropdown("Clan Party Gold Source", Order = 20, RequireRestart = false, HintText = "Gold pool used when upgrading troops in clan member parties.")]
+        [SettingPropertyGroup("3. Smart Troop Upgrade")]
+        public Dropdown<string> ClanPartyGoldSource { get; set; } = new Dropdown<string>(new string[] { "Clan Party Budget", "Player Gold" }, 0);
+
+        [SettingPropertyBool("Normalize Role Quotas", Order = 21, RequireRestart = false, HintText = "Automatically normalize troop role percentages so they sum to 100%.")]
+        [SettingPropertyGroup("3. Smart Troop Upgrade")]
+        public bool NormalizeRoleQuotas { get; set; } = true;
+
+        [SettingPropertyBool("Enable Tree Lookahead", Order = 22, RequireRestart = false, HintText = "Evaluate downstream upgrade branches so troops progress toward target roles.")]
+        [SettingPropertyGroup("3. Smart Troop Upgrade")]
+        public bool EnableTreeLookahead { get; set; } = true;
+
+        [SettingPropertyBool("Show Upgrade Summary", Order = 23, RequireRestart = false, HintText = "Display a summary notification when troops are automatically upgraded.")]
+        [SettingPropertyGroup("3. Smart Troop Upgrade")]
+        public bool ShowUpgradeSummary { get; set; } = false;
+
         #endregion
 
         #region 4. Auto Dual Perks
@@ -222,6 +270,110 @@ namespace BannerlordSmartSuite.Core.Config
         [SettingPropertyBool("Perk Notifications Enabled", Order = 4, RequireRestart = false, HintText = "Show subtle notification when dual perks are granted.")]
         [SettingPropertyGroup("4. Auto Dual Perks")]
         public bool PerkNotificationsEnabled { get; set; } = false;
+
+        [SettingPropertyBool("Apply To AI Lords", Order = 5, RequireRestart = false, HintText = "Grant dual perks to AI lords across the campaign.")]
+        [SettingPropertyGroup("4. Auto Dual Perks")]
+        public bool DualPerksApplyToAILords { get; set; } = false;
+
+        #endregion
+
+        #region 5. Smart Governor
+
+        [SettingPropertyBool("Smart Governor Enabled", Order = 0, RequireRestart = false, HintText = "Enable or disable automatic governor and clan party role assignment.")]
+        [SettingPropertyGroup("5. Smart Governor")]
+        public bool SmartGovernorEnabled { get; set; } = true;
+
+        [SettingPropertyBool("Auto Assign Governors", Order = 1, RequireRestart = false, HintText = "Automatically assign optimal idle clan heroes as settlement governors.")]
+        [SettingPropertyGroup("5. Smart Governor")]
+        public bool AutoAssignGovernors { get; set; } = true;
+
+        [SettingPropertyBool("Auto Assign Party Roles", Order = 2, RequireRestart = false, HintText = "Automatically assign optimal Surgeon, Quartermaster, Scout, and Engineer roles in the player party.")]
+        [SettingPropertyGroup("5. Smart Governor")]
+        public bool AutoAssignPartyRoles { get; set; } = true;
+
+        [SettingPropertyBool("Respect Manual Assignments", Order = 3, RequireRestart = false, HintText = "Avoid overriding manually assigned settlement governors and party roles.")]
+        [SettingPropertyGroup("5. Smart Governor")]
+        public bool GovernorRespectManualAssignments { get; set; } = false;
+
+        [SettingPropertyBool("Exclude Party Leaders", Order = 4, RequireRestart = false, HintText = "Exclude heroes leading active clan parties from governor consideration.")]
+        [SettingPropertyGroup("5. Smart Governor")]
+        public bool GovernorExcludePartyLeaders { get; set; } = true;
+
+        #endregion
+
+        #region 6. Smart Steward
+
+        [SettingPropertyBool("Smart Steward Enabled", Order = 0, RequireRestart = false, HintText = "Enable or disable automatic town market provisioning, loot selling, and prisoner management.")]
+        [SettingPropertyGroup("6. Smart Steward")]
+        public bool SmartStewardEnabled { get; set; } = true;
+
+        [SettingPropertyBool("Maintain Food Variety", Order = 1, RequireRestart = false, HintText = "Buy diverse food types when visiting towns to maximize Steward morale and XP bonuses.")]
+        [SettingPropertyGroup("6. Smart Steward")]
+        public bool MaintainFoodVariety { get; set; } = true;
+
+        [SettingPropertyInteger("Target Food Days", 5, 60, "0", Order = 2, RequireRestart = false, HintText = "Target number of days of food supply to maintain when buying provisions.")]
+        [SettingPropertyGroup("6. Smart Steward")]
+        public int TargetFoodDays { get; set; } = 15;
+
+        [SettingPropertyBool("Auto Buy War Horses For Quota", Order = 3, RequireRestart = false, HintText = "Automatically buy mounts and war horses in towns to meet upgrade and speed buffers.")]
+        [SettingPropertyGroup("6. Smart Steward")]
+        public bool AutoBuyWarHorsesForQuota { get; set; } = true;
+
+        [SettingPropertyInteger("Target Horse Buffer", 0, 50, "0", Order = 4, RequireRestart = false, HintText = "Target reserve count of mounts and war horses to keep in inventory.")]
+        [SettingPropertyGroup("6. Smart Steward")]
+        public int TargetHorseBuffer { get; set; } = 10;
+
+        [SettingPropertyInteger("Steward Minimum Gold Reserve", 0, 500000, "0", Order = 5, RequireRestart = false, HintText = "Minimum player gold to keep before Smart Steward purchases food or horses.")]
+        [SettingPropertyGroup("6. Smart Steward")]
+        public int StewardMinGoldReserve { get; set; } = 5000;
+
+        [SettingPropertyBool("Auto Sell Loot", Order = 6, RequireRestart = false, HintText = "Automatically sell unlocked low-tier equipment loot when entering towns.")]
+        [SettingPropertyGroup("6. Smart Steward")]
+        public bool AutoSellLoot { get; set; } = false;
+
+        [SettingPropertyInteger("Auto Sell Max Tier", 1, 6, "0", Order = 7, RequireRestart = false, HintText = "Maximum item tier eligible for automatic loot selling.")]
+        [SettingPropertyGroup("6. Smart Steward")]
+        public int AutoSellMaxTier { get; set; } = 3;
+
+        [SettingPropertyBool("Auto Recruit Prisoners", Order = 8, RequireRestart = false, HintText = "Automatically recruit compliant prisoners into the party when space is available.")]
+        [SettingPropertyGroup("6. Smart Steward")]
+        public bool AutoRecruitPrisoners { get; set; } = false;
+
+        [SettingPropertyBool("Auto Ransom Non-Hero Prisoners", Order = 9, RequireRestart = false, HintText = "Automatically ransom non-hero prisoners upon entering a town.")]
+        [SettingPropertyGroup("6. Smart Steward")]
+        public bool AutoRansomNonHeroPrisoners { get; set; } = false;
+
+        #endregion
+
+        #region 7. Smart Companion
+
+        [SettingPropertyBool("Smart Companion Enabled", Order = 0, RequireRestart = false, HintText = "Enable or disable automatic companion gear equipping and point allocation.")]
+        [SettingPropertyGroup("7. Smart Companion")]
+        public bool SmartCompanionEnabled { get; set; } = true;
+
+        [SettingPropertyBool("Auto Equip Companions", Order = 1, RequireRestart = false, HintText = "Automatically equip companions with better unlocked gear from player inventory.")]
+        [SettingPropertyGroup("7. Smart Companion")]
+        public bool AutoEquipCompanions { get; set; } = false;
+
+        [SettingPropertyBool("Auto Allocate Companion Points", Order = 2, RequireRestart = false, HintText = "Automatically spend unspent attribute and focus points for companions.")]
+        [SettingPropertyGroup("7. Smart Companion")]
+        public bool AutoAllocateCompanionPoints { get; set; } = false;
+
+        [SettingPropertyDropdown("Companion Build Focus", Order = 3, RequireRestart = false, HintText = "Preferred specialization when equipping companions or allocating their points.")]
+        [SettingPropertyGroup("7. Smart Companion")]
+        public Dropdown<string> CompanionBuildFocus { get; set; } = new Dropdown<string>(new string[] { "Auto (From Best Role)", "Infantry Captain", "Ranged Captain", "Cavalry Captain", "Governor / Steward" }, 0);
+
+        #endregion
+
+        #region 8. Diagnostics
+
+        [SettingPropertyBool("Diagnostics Enabled", Order = 0, RequireRestart = false, HintText = "Record recent automated decisions across Smart Suite modules for inspection.")]
+        [SettingPropertyGroup("8. Diagnostics")]
+        public bool DiagnosticsEnabled { get; set; } = true;
+
+        [SettingPropertyBool("Diagnostics Hotkey Enabled", Order = 1, RequireRestart = false, HintText = "Allow opening the diagnostics overlay using the suite hotkey.")]
+        [SettingPropertyGroup("8. Diagnostics")]
+        public bool DiagnosticsHotkeyEnabled { get; set; } = true;
 
         #endregion
     }
