@@ -135,7 +135,7 @@ namespace BannerlordSmartSuite.Core.Config
         [SettingPropertyGroup("2. Auto Settlement Builder")]
         public bool AutoBoostConstructionFund { get; set; } = false;
 
-        [SettingPropertyInteger("Auto Boost Minimum Player Gold", 0, 2000000, "0", Order = 10, RequireRestart = false, HintText = "Minimum player gold required before auto-boosting settlement construction funds.")]
+        [SettingPropertyInteger("Auto Boost Minimum Player Gold", 0, 2000000, "0", Order = 10, RequireRestart = false, HintText = "Gold the player always keeps: a construction fund boost only happens if at least this much gold is left afterwards.")]
         [SettingPropertyGroup("2. Auto Settlement Builder")]
         public int AutoBoostMinPlayerGold { get; set; } = 150000;
 
