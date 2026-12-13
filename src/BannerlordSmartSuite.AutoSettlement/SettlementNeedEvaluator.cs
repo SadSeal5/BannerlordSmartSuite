@@ -4,6 +4,7 @@ using BannerlordSmartSuite.Core.Localization;
 using BannerlordSmartSuite.Core.Logging;
 using BannerlordSmartSuite.Core.Safe;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
@@ -15,7 +16,7 @@ namespace BannerlordSmartSuite.AutoSettlement
 {
     public static class SettlementNeedEvaluator
     {
-        public static void EvaluateAndEnqueue(Town town)
+        public static void EvaluateAndEnqueue(Town town, RebellionPauseStore pauseStore)
         {
             if (town == null || !Settings.Instance.ModEnabled || !Settings.Instance.AutoSettlementBuilderEnabled)
                 return;
@@ -23,34 +24,26 @@ namespace BannerlordSmartSuite.AutoSettlement
             if (town.Settlement != null && (town.Settlement.IsUnderSiege || town.Settlement.SiegeEvent != null))
                 return;
 
-            if (Settings.Instance.EmergencyRebellionQueuePause)
-            {
-                if (town.Loyalty < 25f)
-                {
-                    if (town.BuildingsInProgress.Count > 0)
-                    {
-                        town.BuildingsInProgress.Clear();
-                        SuiteDiagnostics.Record(
-                            "AutoSettlement",
-                            $"Paused construction at {town.Name} due to rebellion risk",
-                            $"Loyalty: {town.Loyalty:F0}");
-                        if (Settings.Instance.SettlementNotificationsEnabled)
-                        {
-                            string pauseMessage = SuiteLocalization.Select(
-                                $"[Smart Settlement] Construction paused at {town.Name} to address rebellion risk (Loyalty: {town.Loyalty:F0}).",
-                                $"[Smart Settlement] İsyan riskini önlemek için {town.Name} inşaatları duraklatıldı (Sadakat: {town.Loyalty:F0})."
-                            );
-                            InformationManager.DisplayMessage(new InformationMessage(pauseMessage, Color.FromUint(0xFFFF4500)));
-                        }
-                    }
-                    return;
-                }
+            string settlementId = town.Settlement?.StringId;
+            bool hasPausedQueue = pauseStore != null && pauseStore.HasPaused(settlementId);
+            RebellionPauseAction pauseAction = RebellionPausePolicy.Decide(
+                Settings.Instance.EmergencyRebellionQueuePause,
+                town.Loyalty,
+                hasPausedQueue);
 
-                if (town.Loyalty <= 35f)
-                {
+            switch (pauseAction)
+            {
+                case RebellionPauseAction.Pause:
+                    PauseQueue(town, pauseStore);
+                    return;
+
+                case RebellionPauseAction.Hold:
                     // Keep queue clear while loyalty recovers so daily festivals remain active
                     return;
-                }
+
+                case RebellionPauseAction.Resume:
+                    RestorePausedQueue(town, pauseStore);
+                    break;
             }
 
             try
@@ -102,6 +95,100 @@ namespace BannerlordSmartSuite.AutoSettlement
             catch (Exception ex)
             {
                 SuiteLogger.Error($"Error evaluating settlement needs for '{town.Name}'.", ex);
+            }
+        }
+
+        private static void PauseQueue(Town town, RebellionPauseStore pauseStore)
+        {
+            if (town.BuildingsInProgress.Count == 0)
+                return;
+
+            int pausedCount = town.BuildingsInProgress.Count;
+            if (pauseStore != null)
+            {
+                // Remember the queue (including manual choices) so it can be resumed once loyalty recovers.
+                // Construction progress is stored on each Building, so nothing already built is lost.
+                pauseStore.Pause(
+                    town.Settlement?.StringId,
+                    town.BuildingsInProgress
+                        .Where(b => b?.BuildingType != null)
+                        .Select(b => b.BuildingType.StringId)
+                        .ToList());
+            }
+
+            town.BuildingsInProgress.Clear();
+            SuiteDiagnostics.Record(
+                "AutoSettlement",
+                $"Paused construction at {town.Name} due to rebellion risk",
+                $"Loyalty: {town.Loyalty:F0}, buildings saved for resume: {pausedCount}");
+
+            if (Settings.Instance.SettlementNotificationsEnabled)
+            {
+                string pauseMessage = SuiteLocalization.Select(
+                    $"[Smart Settlement] Construction paused at {town.Name} to address rebellion risk (Loyalty: {town.Loyalty:F0}). It will resume automatically once loyalty recovers.",
+                    $"[Smart Settlement] İsyan riskini önlemek için {town.Name} inşaatları duraklatıldı (Sadakat: {town.Loyalty:F0}). Sadakat toparlanınca otomatik olarak devam edecek."
+                );
+                InformationManager.DisplayMessage(new InformationMessage(pauseMessage, Color.FromUint(0xFFFF4500)));
+            }
+        }
+
+        /// <summary>
+        /// Puts a queue that was paused for rebellion risk back in front of the current queue,
+        /// skipping buildings that were finished or maxed out in the meantime.
+        /// </summary>
+        public static void RestorePausedQueue(Town town, RebellionPauseStore pauseStore)
+        {
+            if (town == null || pauseStore == null || !pauseStore.TryTake(town.Settlement?.StringId, out var pausedIds))
+                return;
+
+            try
+            {
+                var restored = new List<Building>();
+                foreach (string typeId in pausedIds)
+                {
+                    Building building = town.Buildings.FirstOrDefault(b =>
+                        b?.BuildingType != null &&
+                        b.BuildingType.StringId == typeId &&
+                        !b.BuildingType.IsDailyProject &&
+                        b.CurrentLevel < BuildingType.MaxLevel);
+
+                    if (building != null && !restored.Contains(building))
+                        restored.Add(building);
+                }
+
+                if (restored.Count == 0)
+                    return;
+
+                var ordered = new List<Building>(restored);
+                foreach (Building queued in town.BuildingsInProgress)
+                {
+                    if (queued != null && !ordered.Contains(queued))
+                        ordered.Add(queued);
+                }
+
+                town.BuildingsInProgress.Clear();
+                foreach (Building building in ordered)
+                {
+                    town.BuildingsInProgress.Enqueue(building);
+                }
+
+                SuiteDiagnostics.Record(
+                    "AutoSettlement",
+                    $"Resumed paused construction at {town.Name}",
+                    $"Loyalty: {town.Loyalty:F0}, restored: {restored.Count}");
+
+                if (Settings.Instance.SettlementNotificationsEnabled)
+                {
+                    string resumeMessage = SuiteLocalization.Select(
+                        $"[Smart Settlement] Rebellion risk has passed at {town.Name}; the paused construction queue was resumed (Loyalty: {town.Loyalty:F0}).",
+                        $"[Smart Settlement] {town.Name} için isyan riski geçti; duraklatılan inşaat kuyruğu devam ediyor (Sadakat: {town.Loyalty:F0})."
+                    );
+                    InformationManager.DisplayMessage(new InformationMessage(resumeMessage, Color.FromUint(0xFF32CD32)));
+                }
+            }
+            catch (Exception ex)
+            {
+                SuiteLogger.Error($"Error resuming paused construction queue for '{town.Name}'.", ex);
             }
         }
 

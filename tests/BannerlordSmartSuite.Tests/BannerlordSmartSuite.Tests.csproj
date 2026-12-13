@@ -28,6 +28,7 @@
     <Compile Include="..\..\src\BannerlordSmartSuite.Core\Algorithms\HungarianSolver.cs" Link="PureSources\HungarianSolver.cs" />
     <Compile Include="..\..\src\BannerlordSmartSuite.Core\Diagnostics\SuiteDiagnostics.cs" Link="PureSources\SuiteDiagnostics.cs" />
     <Compile Include="..\..\src\BannerlordSmartSuite.AutoSettlement\SettlementScoring.cs" Link="PureSources\SettlementScoring.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.AutoSettlement\RebellionPauseStore.cs" Link="PureSources\RebellionPauseStore.cs" />
     <Compile Include="..\..\src\BannerlordSmartSuite.SmartTroop\TroopRole.cs" Link="PureSources\TroopRole.cs" />
     <Compile Include="..\..\src\BannerlordSmartSuite.SmartTroop\TroopQuotaCalculator.cs" Link="PureSources\TroopQuotaCalculator.cs" />
     <Compile Include="..\..\src\BannerlordSmartSuite.SmartGovernor\GovernorScoring.cs" Link="PureSources\GovernorScoring.cs" />

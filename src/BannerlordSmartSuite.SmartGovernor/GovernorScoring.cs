@@ -132,6 +132,17 @@ namespace BannerlordSmartSuite.SmartGovernor
             return score;
         }
 
+        /// <summary>
+        /// A hero is idle (and may be made a governor) only when they are not in any mobile party
+        /// (the player's party, a clan party or a caravan), are in the active state (not travelling,
+        /// disabled on a quest, fugitive or released) and do not already govern a settlement that is
+        /// not being re-evaluated.
+        /// </summary>
+        public static bool IsIdleGovernorCandidate(bool belongsToParty, bool isActive, bool governsOtherSettlement)
+        {
+            return !belongsToParty && isActive && !governsOtherSettlement;
+        }
+
         public static float ScorePartyRole(in PartyRoleCandidateInput input)
         {
             float score = Math.Max(0, input.SkillLevel) * 1.0f

@@ -10,6 +10,10 @@ namespace BannerlordSmartSuite.AutoSettlement
 {
     public class AutoSettlementBehavior : CampaignBehaviorBase
     {
+        private const string PausedQueuesSaveKey = "BannerlordSmartSuite_AutoSettlement_PausedQueues";
+
+        private RebellionPauseStore _pauseStore = new RebellionPauseStore();
+
         public override void RegisterEvents()
         {
             CampaignEvents.DailyTickSettlementEvent.AddNonSerializedListener(this, OnDailyTickSettlement);
@@ -23,14 +27,26 @@ namespace BannerlordSmartSuite.AutoSettlement
 
             Clan playerClan = CampaignSafe.PlayerClan;
             if (playerClan == null || settlement.OwnerClan != playerClan)
+            {
+                // The fief was lost: a queue paused for rebellion risk no longer belongs to the player.
+                _pauseStore.Remove(settlement.StringId);
                 return;
+            }
 
             if (!Settings.Instance.ModEnabled || !Settings.Instance.AutoSettlementBuilderEnabled)
+            {
+                // Never leave a queue stranded in the paused state when the builder is switched off.
+                if (_pauseStore.HasPaused(settlement.StringId))
+                {
+                    SettlementNeedEvaluator.RestorePausedQueue(settlement.Town, _pauseStore);
+                }
+
                 return;
+            }
 
             try
             {
-                SettlementNeedEvaluator.EvaluateAndEnqueue(settlement.Town);
+                SettlementNeedEvaluator.EvaluateAndEnqueue(settlement.Town, _pauseStore);
                 DailyProjectEvaluator.EvaluateDailyProject(settlement.Town);
             }
             catch (Exception ex)
@@ -50,7 +66,7 @@ namespace BannerlordSmartSuite.AutoSettlement
 
             try
             {
-                SettlementNeedEvaluator.EvaluateAndEnqueue(town);
+                SettlementNeedEvaluator.EvaluateAndEnqueue(town, _pauseStore);
             }
             catch (Exception ex)
             {
@@ -60,7 +76,24 @@ namespace BannerlordSmartSuite.AutoSettlement
 
         public override void SyncData(IDataStore dataStore)
         {
-            // Empty sync data ensures complete save game compatibility and vanilla safety.
+            // Only a plain string is saved (no custom types), so saves stay loadable without the mod.
+            try
+            {
+                string pausedQueues = dataStore.IsSaving ? _pauseStore.Serialize() : null;
+                dataStore.SyncData(PausedQueuesSaveKey, ref pausedQueues);
+                if (dataStore.IsLoading)
+                {
+                    _pauseStore = RebellionPauseStore.Deserialize(pausedQueues);
+                }
+            }
+            catch (Exception ex)
+            {
+                SuiteLogger.Error("Error syncing paused construction queues.", ex);
+                if (dataStore.IsLoading)
+                {
+                    _pauseStore = new RebellionPauseStore();
+                }
+            }
         }
     }
 }
