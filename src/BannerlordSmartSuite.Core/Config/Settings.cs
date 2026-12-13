@@ -123,7 +123,7 @@ namespace BannerlordSmartSuite.Core.Config
         [SettingPropertyGroup("2. Auto Settlement Builder")]
         public int MaxBuildingQueueDepth { get; set; } = 1;
 
-        [SettingPropertyBool("Emergency Rebellion Queue Pause", Order = 7, RequireRestart = false, HintText = "Pause town construction queues when loyalty drops below 25 so Festivals and Games can prevent rebellion (castles are not paused). The paused queue (including your manual choices) is restored automatically once loyalty recovers above Loyalty Critical Threshold + Daily Project Hysteresis (at least 35).")]
+        [SettingPropertyBool("Emergency Rebellion Queue Pause", Order = 7, RequireRestart = false, HintText = "Pause town construction queues when loyalty drops below 25 so Festivals and Games can prevent rebellion (castles are not paused). The paused queue (including your manual choices) is restored automatically once loyalty recovers above Loyalty Critical Threshold + Daily Project Hysteresis (at least 35, at most 90).")]
         [SettingPropertyGroup("2. Auto Settlement Builder")]
         public bool EmergencyRebellionQueuePause { get; set; } = true;
 

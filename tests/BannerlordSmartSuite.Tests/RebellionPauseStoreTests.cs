@@ -26,6 +26,8 @@ namespace BannerlordSmartSuite.Tests
         [InlineData(40f, 10f, 50f)]  // defaults: festivals run until 50, so the queue stays paused until then
         [InlineData(20f, 5f, 35f)]   // never resume below the 35 floor
         [InlineData(40f, -5f, 40f)]  // negative hysteresis is ignored
+        [InlineData(100f, 25f, 90f)] // capped: loyalty never exceeds 100, so an uncapped threshold would never resume
+        [InlineData(80f, 10f, 90f)]
         public void ResolveResumeThreshold_MatchesDailyProjectFestivalExit(float critical, float hysteresis, float expected)
         {
             Assert.Equal(expected, RebellionPausePolicy.ResolveResumeThreshold(critical, hysteresis));

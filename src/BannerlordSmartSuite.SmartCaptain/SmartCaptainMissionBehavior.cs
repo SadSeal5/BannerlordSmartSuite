@@ -71,7 +71,11 @@ namespace BannerlordSmartSuite.SmartCaptain
                 if (formation == null || formation.CountOfUnits <= 0 || formation.Captain != affectedAgent)
                     return;
 
-                if (Settings.Instance.RequirePlayerGeneral && (formation.Team == null || !formation.Team.IsPlayerGeneral))
+                // Only the player's own team: never hand enemy or allied formations a successor.
+                if (formation.Team == null || !formation.Team.IsPlayerTeam)
+                    return;
+
+                if (Settings.Instance.RequirePlayerGeneral && !formation.Team.IsPlayerGeneral)
                     return;
 
                 Agent nextCaptain = null;
