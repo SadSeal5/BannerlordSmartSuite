@@ -42,6 +42,13 @@ namespace BannerlordSmartSuite.SmartTroop
                 return 0;
             }
 
+            // A battle in progress still references this roster by troop type; upgrading now could
+            // corrupt casualty bookkeeping and lose the battle's XP. Callers retry once it is over.
+            if (party.MapEvent != null)
+            {
+                return 0;
+            }
+
             Hero mainHero = CampaignSafe.MainHero;
             if (mainHero == null)
             {

@@ -2,6 +2,7 @@
 using BannerlordSmartSuite.Core.Safe;
 using BannerlordSmartSuite.Core.Logging;
 using System;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.CharacterDevelopment;
@@ -9,9 +10,38 @@ using TaleWorlds.CampaignSystem.ViewModelCollection.CharacterDeveloper;
 
 namespace BannerlordSmartSuite.AutoDualPerks
 {
+    /// <summary>
+    /// Single source of truth for which heroes get dual perks, shared by the perk screen and AddPerk patches.
+    /// </summary>
+    public static class DualPerkEligibility
+    {
+        public static bool ShouldApply(Hero hero)
+        {
+            if (hero == null)
+                return false;
+
+            bool isPlayer = CampaignSafe.IsPlayer(hero);
+            bool isCompanionOrClan = CampaignSafe.IsCompanionOrClan(hero);
+            bool isAILord = hero.IsLord && !hero.IsChild && !isPlayer && !isCompanionOrClan;
+
+            return (isPlayer && Settings.Instance.DualPerksApplyToPlayer) ||
+                   (isCompanionOrClan && Settings.Instance.DualPerksApplyToCompanions) ||
+                   (isAILord && Settings.Instance.DualPerksApplyToAILords);
+        }
+    }
+
     [HarmonyPatch(typeof(PerkVM), "get__hasAlternativeAndSelected")]
     public static class PerkVMHasAlternativeAndSelectedPatch
     {
+        private sealed class HeroRef
+        {
+            public Hero Hero;
+        }
+
+        // PerkVM does not know its hero; resolve it once per view model and remember it.
+        private static readonly ConditionalWeakTable<PerkVM, HeroRef> HeroCache = new ConditionalWeakTable<PerkVM, HeroRef>();
+        private static bool _loggedResolveFailure;
+
         [HarmonyPrefix]
         public static bool Prefix(PerkVM __instance, ref bool __result)
         {
@@ -22,8 +52,51 @@ namespace BannerlordSmartSuite.AutoDualPerks
             if (__instance == null || __instance.Perk == null || __instance.Perk.AlternativePerk == null || __instance.Perk.AlternativePerk == __instance.Perk)
                 return true;
 
+            // Only unlock the alternative for heroes the settings cover (e.g. not companions when "Apply To Companions" is off).
+            Hero hero = ResolveHero(__instance);
+            if (hero != null && !DualPerkEligibility.ShouldApply(hero))
+                return true;
+
             __result = false;
             return false;
+        }
+
+        private static Hero ResolveHero(PerkVM perkVM)
+        {
+            if (HeroCache.TryGetValue(perkVM, out HeroRef cached))
+                return cached.Hero;
+
+            Hero hero = null;
+            try
+            {
+                // PerkVM is built by SkillVM with SkillVM.IsPerkSelected as its selection callback,
+                // and SkillVM keeps the hero it belongs to in _heroItem.
+                var callback = Traverse.Create(perkVM).Field("_getIsPerkSelected").GetValue() as Delegate;
+                object skillVM = callback?.Target;
+                if (skillVM != null)
+                {
+                    var heroItem = Traverse.Create(skillVM).Field("_heroItem").GetValue() as CharacterDeveloperHeroItemVM;
+                    hero = heroItem?.Hero;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!_loggedResolveFailure)
+                {
+                    _loggedResolveFailure = true;
+                    SuiteLogger.Error("[AutoDualPerks] Could not resolve the hero of a perk on the character screen.", ex);
+                }
+            }
+
+            if (hero == null && !_loggedResolveFailure)
+            {
+                // Game internals changed: keep the previous behaviour (unlock for everyone) rather than disabling the feature.
+                _loggedResolveFailure = true;
+                SuiteLogger.Warn("[AutoDualPerks] Perk screen hero lookup failed; dual perk selection is unlocked for all heroes.");
+            }
+
+            HeroCache.Add(perkVM, new HeroRef { Hero = hero });
+            return hero;
         }
     }
 
@@ -54,15 +127,7 @@ namespace BannerlordSmartSuite.AutoDualPerks
                     return;
                 }
 
-                bool isPlayer = CampaignSafe.IsPlayer(hero);
-                bool isCompanionOrClan = CampaignSafe.IsCompanionOrClan(hero);
-                bool isAILord = hero.IsLord && !hero.IsChild && !isPlayer && !isCompanionOrClan;
-
-                bool shouldApply = (isPlayer && Settings.Instance.DualPerksApplyToPlayer) ||
-                                   (isCompanionOrClan && Settings.Instance.DualPerksApplyToCompanions) ||
-                                   (isAILord && Settings.Instance.DualPerksApplyToAILords);
-
-                if (shouldApply && !hero.GetPerkValue(perk.AlternativePerk))
+                if (DualPerkEligibility.ShouldApply(hero) && !hero.GetPerkValue(perk.AlternativePerk))
                 {
                     try
                     {

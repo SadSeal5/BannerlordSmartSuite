@@ -223,7 +223,7 @@ namespace BannerlordSmartSuite.Core.Config
         [SettingPropertyGroup("3. Smart Troop Upgrade")]
         public int MaxTroopTier { get; set; } = 6;
 
-        [SettingPropertyBool("Upgrade Clan Parties", Order = 18, RequireRestart = false, HintText = "Automatically upgrade troops in other clan member parties.")]
+        [SettingPropertyBool("Upgrade Clan Parties", Order = 18, RequireRestart = false, HintText = "Automatically upgrade troops in parties led by other clan members (caravans and other non-lord parties are excluded).")]
         [SettingPropertyGroup("3. Smart Troop Upgrade")]
         public bool UpgradeClanParties { get; set; } = false;
 
