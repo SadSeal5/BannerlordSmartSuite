@@ -71,6 +71,28 @@ namespace BannerlordSmartSuite.Tests
             Assert.True(GovernorScoring.ScoreGovernor(in builderGov) > GovernorScoring.ScoreGovernor(in idleBuilderGov));
         }
 
+        [Theory]
+        [InlineData(false, true, false, true)]   // waiting in a settlement or already governing a re-evaluated town
+        [InlineData(true, true, false, false)]   // in the player's party, a clan party or a caravan
+        [InlineData(false, false, false, false)] // travelling, disabled on a quest, fugitive or released
+        [InlineData(false, true, true, false)]   // already governs a settlement kept out of evaluation
+        public void IsIdleGovernorCandidate_OnlyAcceptsIdleHeroes(bool belongsToParty, bool isActive, bool governsOther, bool expected)
+        {
+            Assert.Equal(expected, GovernorScoring.IsIdleGovernorCandidate(belongsToParty, isActive, governsOther));
+        }
+
+        [Theory]
+        [InlineData(false, false, false, true)] // no governor: always evaluated
+        [InlineData(true, false, false, true)]
+        [InlineData(false, true, true, true)]   // active governor, manual not respected: may be reassigned
+        [InlineData(true, true, true, false)]   // manual assignments respected
+        [InlineData(false, true, false, false)] // governor still travelling to the town: never overridden
+        [InlineData(true, true, false, false)]
+        public void ShouldEvaluateTownGovernor_LeavesTravellingAndManualGovernorsAlone(bool respectManual, bool hasGovernor, bool governorIsActive, bool expected)
+        {
+            Assert.Equal(expected, GovernorScoring.ShouldEvaluateTownGovernor(respectManual, hasGovernor, governorIsActive));
+        }
+
         [Fact]
         public void ScorePartyRole_RewardsSkillAttributePerksAndAppliesDeterministicTiebreaker()
         {

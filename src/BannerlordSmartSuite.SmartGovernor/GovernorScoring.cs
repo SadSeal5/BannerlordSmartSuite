@@ -132,6 +132,33 @@ namespace BannerlordSmartSuite.SmartGovernor
             return score;
         }
 
+        /// <summary>
+        /// A hero is idle (and may be made a governor) only when they are not in any mobile party
+        /// (the player's party, a clan party or a caravan), are in the active state (not travelling,
+        /// disabled on a quest, fugitive or released) and do not already govern a settlement that is
+        /// not being re-evaluated.
+        /// </summary>
+        public static bool IsIdleGovernorCandidate(bool belongsToParty, bool isActive, bool governsOtherSettlement)
+        {
+            return !belongsToParty && isActive && !governsOtherSettlement;
+        }
+
+        /// <summary>
+        /// Whether a town's governor may be (re)assigned this evaluation. A town is left alone when the
+        /// player's manual assignments are respected and it has a governor, and also when its governor is
+        /// not active yet (e.g. still travelling to take the post): such a hero is not an idle candidate,
+        /// so re-evaluating the town would hand it to someone else and override the assignment mid-journey.
+        /// </summary>
+        public static bool ShouldEvaluateTownGovernor(bool respectManual, bool hasGovernor, bool governorIsActive)
+        {
+            if (!hasGovernor)
+            {
+                return true;
+            }
+
+            return !respectManual && governorIsActive;
+        }
+
         public static float ScorePartyRole(in PartyRoleCandidateInput input)
         {
             float score = Math.Max(0, input.SkillLevel) * 1.0f

@@ -102,7 +102,7 @@ namespace BannerlordSmartSuite.SmartGovernor
 
                 if (settings.AutoAssignGovernors)
                 {
-                    AssignGovernors(playerClan, settings.GovernorRespectManualAssignments, settings.GovernorExcludePartyLeaders);
+                    AssignGovernors(playerClan, settings.GovernorRespectManualAssignments);
                 }
             }
             catch (Exception ex)
@@ -233,7 +233,7 @@ namespace BannerlordSmartSuite.SmartGovernor
             }
         }
 
-        private static void AssignGovernors(Clan playerClan, bool respectManual, bool excludePartyLeaders)
+        private static void AssignGovernors(Clan playerClan, bool respectManual)
         {
             if (Settlement.All == null)
             {
@@ -248,7 +248,11 @@ namespace BannerlordSmartSuite.SmartGovernor
                     continue;
                 }
 
-                if (respectManual && settlement.Town.Governor != null)
+                Hero currentGovernor = settlement.Town.Governor;
+                if (!GovernorScoring.ShouldEvaluateTownGovernor(
+                        respectManual,
+                        hasGovernor: currentGovernor != null,
+                        governorIsActive: currentGovernor != null && currentGovernor.IsActive))
                 {
                     continue;
                 }
@@ -261,24 +265,18 @@ namespace BannerlordSmartSuite.SmartGovernor
                 return;
             }
 
-            MobileParty mainParty = MobileParty.MainParty;
             List<Hero> candidates = CollectClanHeroes(playerClan);
             var eligibleHeroes = new List<Hero>();
 
             foreach (Hero hero in candidates)
             {
-                if (mainParty != null && HoldsAnyManagedPartyRole(mainParty, hero))
-                {
-                    continue;
-                }
-
-                if (excludePartyLeaders && IsActivePartyOrCaravanLeader(hero, mainParty))
-                {
-                    continue;
-                }
-
-                // Never pull a governor away from a settlement outside targetTowns (e.g. a kept manual assignment).
-                if (hero.GovernorOf != null && !targetTowns.Contains(hero.GovernorOf))
+                // Only idle heroes may govern: never pull anyone out of the player's party, a clan party or a caravan.
+                // Heroes who are travelling, disabled (e.g. away on a quest's alternative solution) or fugitive are not idle either.
+                bool governsTargetTown = hero.GovernorOf != null && targetTowns.Contains(hero.GovernorOf);
+                if (!GovernorScoring.IsIdleGovernorCandidate(
+                        belongsToParty: hero.PartyBelongedTo != null,
+                        isActive: hero.IsActive,
+                        governsOtherSettlement: hero.GovernorOf != null && !governsTargetTown))
                 {
                     continue;
                 }
@@ -405,30 +403,6 @@ namespace BannerlordSmartSuite.SmartGovernor
             }
 
             return result;
-        }
-
-        private static bool HoldsAnyManagedPartyRole(MobileParty mainParty, Hero hero)
-        {
-            foreach (PartyRole role in ManagedPartyRoles)
-            {
-                if (mainParty.GetRoleHolder(role) == hero)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static bool IsActivePartyOrCaravanLeader(Hero hero, MobileParty mainParty)
-        {
-            if (hero.IsPartyLeader)
-            {
-                return true;
-            }
-
-            MobileParty party = hero.PartyBelongedTo;
-            return party != null && party != mainParty && (party.LeaderHero == hero || party.IsCaravan);
         }
 
         private static void GetRoleSkillAndAttribute(

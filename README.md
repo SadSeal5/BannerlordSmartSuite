@@ -23,9 +23,9 @@ A single-module quality-of-life suite for **Mount & Blade II: Bannerlord**, conf
 - Optional dismount rules for mounted captains leading infantry formations, plus civilian/arena mission exclusion.
 
 ### 2. Auto Settlement Builder
-- Monitors all player-owned towns and castles without serialized save state.
+- Monitors all player-owned towns and castles. The only saved state is a plain string listing queues paused for rebellion risk, so saves stay loadable without the mod.
 - Prioritizes Loyalty, Food, and Security crises while deduplicating relief already queued in `BuildingsInProgress`, then falls back to construction speed, wartime fortifications, economy, and garrison buildings.
-- Emergency rebellion pause clears construction queues when loyalty drops below 25 so daily festivals stay active.
+- Emergency rebellion pause moves the construction queue aside when loyalty drops below 25 so daily festivals stay active, and restores the same queue (including manually queued buildings; construction progress is kept) once loyalty recovers above 35, or if the pause or builder is switched off.
 - Switches daily projects based on settlement needs with configurable hysteresis (`DailyProjectHysteresis`) to prevent flip-flopping near thresholds.
 - Optional `AutoBoostConstructionFund` automatically deposits gold into settlement construction reserves when player gold exceeds the configured minimum.
 
@@ -44,7 +44,8 @@ A single-module quality-of-life suite for **Mount & Blade II: Bannerlord**, conf
 ### 5. Smart Governor
 - Solves optimal governor-to-settlement and hero-to-party-role (`Scout`, `Quartermaster`, `Surgeon`, `Engineer`) assignments using `HungarianSolver` and `GovernorScoring`.
 - Weights culture match, settlement loyalty/food/construction crisis states, relevant skills, attributes, and matching governor/party-role perks, with an incumbency bonus so governors are not reshuffled between fiefs every day.
-- Configurable options to respect manual assignments (`GovernorRespectManualAssignments`) and exclude active clan party leaders from governor duty (`GovernorExcludePartyLeaders`).
+- Only idle clan heroes become governors: heroes in your party, a clan party or a caravan, and heroes who are travelling or away on a quest, are never pulled out to govern.
+- Configurable option to respect manual assignments (`GovernorRespectManualAssignments`).
 
 ### 6. Smart Steward
 - Automatically maintains food variety and target food days (`MaintainFoodVariety`, `TargetFoodDays`) and stocks mounts/war horses (`AutoBuyWarHorsesForQuota`, `TargetHorseBuffer`) when entering friendly towns (not castles) while respecting `StewardMinGoldReserve`; loot sales and ransoms run first so their proceeds fund purchases.

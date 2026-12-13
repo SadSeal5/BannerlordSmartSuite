@@ -123,7 +123,7 @@ namespace BannerlordSmartSuite.Core.Config
         [SettingPropertyGroup("2. Auto Settlement Builder")]
         public int MaxBuildingQueueDepth { get; set; } = 1;
 
-        [SettingPropertyBool("Emergency Rebellion Queue Pause", Order = 7, RequireRestart = false, HintText = "Automatically pause construction queues when loyalty drops below 25 to allow Festivals and Games to prevent rebellion.")]
+        [SettingPropertyBool("Emergency Rebellion Queue Pause", Order = 7, RequireRestart = false, HintText = "Pause construction queues when loyalty drops below 25 so Festivals and Games can prevent rebellion. The paused queue (including your manual choices) is restored automatically once loyalty recovers above 35.")]
         [SettingPropertyGroup("2. Auto Settlement Builder")]
         public bool EmergencyRebellionQueuePause { get; set; } = true;
 
@@ -283,7 +283,7 @@ namespace BannerlordSmartSuite.Core.Config
         [SettingPropertyGroup("5. Smart Governor")]
         public bool SmartGovernorEnabled { get; set; } = true;
 
-        [SettingPropertyBool("Auto Assign Governors", Order = 1, RequireRestart = false, HintText = "Automatically assign optimal idle clan heroes as settlement governors.")]
+        [SettingPropertyBool("Auto Assign Governors", Order = 1, RequireRestart = false, HintText = "Automatically assign optimal idle clan heroes (not in any party, caravan or on a quest) as settlement governors. Heroes are never pulled out of your party.")]
         [SettingPropertyGroup("5. Smart Governor")]
         public bool AutoAssignGovernors { get; set; } = true;
 
@@ -294,10 +294,6 @@ namespace BannerlordSmartSuite.Core.Config
         [SettingPropertyBool("Respect Manual Assignments", Order = 3, RequireRestart = false, HintText = "Avoid overriding manually assigned settlement governors and party roles.")]
         [SettingPropertyGroup("5. Smart Governor")]
         public bool GovernorRespectManualAssignments { get; set; } = false;
-
-        [SettingPropertyBool("Exclude Party Leaders", Order = 4, RequireRestart = false, HintText = "Exclude heroes leading active clan parties from governor consideration.")]
-        [SettingPropertyGroup("5. Smart Governor")]
-        public bool GovernorExcludePartyLeaders { get; set; } = true;
 
         #endregion
 
