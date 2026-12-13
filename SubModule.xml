@@ -9,8 +9,8 @@
     <DependedModule Id="SandBoxCore" />
     <DependedModule Id="Sandbox" />
     <DependedModule Id="StoryMode" />
-    <DependedModule Id="Bannerlord.Harmony" Optional="true" />
-    <DependedModule Id="Bannerlord.MBOptionScreen" Optional="true" />
+    <DependedModule Id="Bannerlord.Harmony" />
+    <DependedModule Id="Bannerlord.MBOptionScreen" />
   </DependedModules>
   <SubModules>
     <SubModule>

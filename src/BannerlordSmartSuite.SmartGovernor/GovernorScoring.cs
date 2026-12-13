@@ -26,6 +26,7 @@ namespace BannerlordSmartSuite.SmartGovernor
         public int FoodPerkCount { get; }
         public int ConstructionPerkCount { get; }
         public int ProsperityPerkCount { get; }
+        public bool IsIncumbent { get; }
 
         public GovernorCandidateInput(
             int steward = 0,
@@ -41,7 +42,8 @@ namespace BannerlordSmartSuite.SmartGovernor
             int loyaltyPerkCount = 0,
             int foodPerkCount = 0,
             int constructionPerkCount = 0,
-            int prosperityPerkCount = 0)
+            int prosperityPerkCount = 0,
+            bool isIncumbent = false)
         {
             Steward = steward;
             Engineering = engineering;
@@ -57,6 +59,7 @@ namespace BannerlordSmartSuite.SmartGovernor
             FoodPerkCount = foodPerkCount;
             ConstructionPerkCount = constructionPerkCount;
             ProsperityPerkCount = prosperityPerkCount;
+            IsIncumbent = isIncumbent;
         }
     }
 
@@ -82,6 +85,12 @@ namespace BannerlordSmartSuite.SmartGovernor
 
     public static class GovernorScoring
     {
+        /// <summary>
+        /// Bonus for the hero already governing the evaluated settlement. Town state (loyalty, food, construction)
+        /// changes daily, so without it near-equal candidates swap fiefs back and forth on every daily re-evaluation.
+        /// </summary>
+        public const float IncumbencyBonus = 25f;
+
         public static float ScoreGovernor(in GovernorCandidateInput input)
         {
             float score = 1f;
@@ -114,6 +123,11 @@ namespace BannerlordSmartSuite.SmartGovernor
             score += Math.Max(0, input.FoodPerkCount) * foodPerkValue;
             score += Math.Max(0, input.ConstructionPerkCount) * constructionPerkValue;
             score += Math.Max(0, input.ProsperityPerkCount) * 12f;
+
+            if (input.IsIncumbent)
+            {
+                score += IncumbencyBonus;
+            }
 
             return score;
         }

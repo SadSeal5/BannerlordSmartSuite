@@ -207,8 +207,6 @@ namespace BannerlordSmartSuite.SmartCaptain
             if (_initialAutoAssignDone)
                 return;
 
-            _initialAutoAssignDone = true;
-
             if (!Settings.Instance.ModEnabled || !Settings.Instance.SmartCaptainEnabled || !Settings.Instance.AutoAssignOnDeployment)
                 return;
 
@@ -217,7 +215,10 @@ namespace BannerlordSmartSuite.SmartCaptain
 
             // If Order of Battle already ran, preserve player/OOB assignments.
             if (OrderOfBattlePatch.OrderOfBattleRanThisMission)
+            {
+                _initialAutoAssignDone = true;
                 return;
+            }
 
             Team playerTeam = Mission?.PlayerTeam;
             if (playerTeam == null)
@@ -252,6 +253,10 @@ namespace BannerlordSmartSuite.SmartCaptain
 
             if (candidateAgents.Count == 0)
                 return;
+
+            // Only lock out later attempts once troops and heroes have actually spawned. AfterStart usually
+            // runs before deployment spawns agents, so locking there would skip the OnDeploymentFinished pass.
+            _initialAutoAssignDone = true;
 
             var matched = FormationMatcher.MatchMission(candidateAgents, targetFormations);
             foreach (var kvp in matched)

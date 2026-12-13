@@ -507,7 +507,7 @@ namespace BannerlordSmartSuite.SmartTroop
         private static HashSet<string> GetNobleTroopIds()
         {
             Campaign current = Campaign.Current;
-            if (_nobleTroopIds != null && _nobleTroopIds.Count > 0 && ReferenceEquals(_cachedCampaign, current))
+            if (_nobleTroopIds != null && ReferenceEquals(_cachedCampaign, current))
             {
                 return _nobleTroopIds;
             }
@@ -555,7 +555,9 @@ namespace BannerlordSmartSuite.SmartTroop
             }
             catch (Exception ex)
             {
+                // Do not cache a partial result; retry on the next lookup.
                 SuiteLogger.DebugLog($"Failed to build noble troop cache: {ex.Message}");
+                return nobleIds;
             }
 
             _cachedCampaign = current;

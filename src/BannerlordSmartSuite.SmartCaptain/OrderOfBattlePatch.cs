@@ -178,9 +178,13 @@ namespace BannerlordSmartSuite.SmartCaptain
                     catch { }
                 }
 
-                // Fallback/sync VM properties directly when reflection does not update them.
-                formationItem.Captain = heroItem;
-                heroItem.SetAssignedFormationItem(formationItem);
+                // Fallback: sync VM properties directly only when the vanilla AssignCaptain could not be invoked,
+                // so the state vanilla already set is not overwritten.
+                if (!methodInvoked)
+                {
+                    formationItem.Captain = heroItem;
+                    heroItem.SetAssignedFormationItem(formationItem);
+                }
             }
             catch (Exception ex)
             {

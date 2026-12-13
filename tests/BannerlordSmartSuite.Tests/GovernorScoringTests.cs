@@ -22,6 +22,21 @@ namespace BannerlordSmartSuite.Tests
         }
 
         [Fact]
+        public void ScoreGovernor_Incumbent_KeepsSeatAgainstMarginallyBetterChallenger()
+        {
+            var incumbent = new GovernorCandidateInput(steward: 100, isIncumbent: true);
+            var challenger = new GovernorCandidateInput(steward: 110);
+            var muchStronger = new GovernorCandidateInput(steward: 200);
+
+            Assert.Equal(
+                GovernorScoring.IncumbencyBonus,
+                GovernorScoring.ScoreGovernor(in incumbent) - GovernorScoring.ScoreGovernor(new GovernorCandidateInput(steward: 100)),
+                3);
+            Assert.True(GovernorScoring.ScoreGovernor(in incumbent) > GovernorScoring.ScoreGovernor(in challenger));
+            Assert.True(GovernorScoring.ScoreGovernor(in muchStronger) > GovernorScoring.ScoreGovernor(in incumbent));
+        }
+
+        [Fact]
         public void ScoreGovernor_CrisisWeightedPerks_OutweighUnrelatedPerksInMatchingCrisis()
         {
             var loyaltyGov = new GovernorCandidateInput(

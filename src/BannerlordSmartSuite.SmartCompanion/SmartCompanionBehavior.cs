@@ -278,8 +278,10 @@ namespace BannerlordSmartSuite.SmartCompanion
                 }
             }
 
+            // Only upgrade an existing mount: giving a horse to a deliberately unmounted (infantry) companion would
+            // change their battle role and consume horses reserved for troop upgrades.
             int ridingSkill = hero.GetSkillValue(DefaultSkills.Riding);
-            if (TryEquipBestSlotUpgrade(
+            if (!equipment[EquipmentIndex.Horse].IsEmpty && TryEquipBestSlotUpgrade(
                 roster,
                 equipment,
                 EquipmentIndex.Horse,

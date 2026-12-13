@@ -11,7 +11,7 @@ namespace BannerlordSmartSuite.Core.Plugins
     {
         public abstract string Id { get; }
         public abstract string Name { get; }
-        public virtual string Version => "1.3.0";
+        public virtual string Version => "1.4.0";
         public virtual bool IsEnabled => Settings.Instance.ModEnabled;
 
         protected IKernelContext Context { get; private set; }
