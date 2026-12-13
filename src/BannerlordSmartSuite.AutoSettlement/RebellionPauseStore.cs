@@ -24,8 +24,20 @@ namespace BannerlordSmartSuite.AutoSettlement
         public const float PauseBelowLoyalty = 25f;
         public const float ResumeAboveLoyalty = 35f;
 
+        /// <summary>
+        /// Loyalty a paused settlement must exceed before its queue comes back. The daily project logic keeps
+        /// Festivals and Games until loyalty passes the critical threshold plus hysteresis, and festivals only
+        /// run while the queue is empty, so the queue stays paused until then (never below 35).
+        /// </summary>
+        public static float ResolveResumeThreshold(float loyaltyCriticalThreshold, float dailyProjectHysteresis)
+        {
+            return Math.Max(ResumeAboveLoyalty, loyaltyCriticalThreshold + Math.Max(0f, dailyProjectHysteresis));
+        }
+
+        /// <param name="featureEnabled">The pause applies to this settlement (setting on and the settlement is a town, not a castle).</param>
         /// <param name="isPaused">The settlement was paused earlier (loyalty fell below 25) and has not resumed yet.</param>
-        public static RebellionPauseAction Decide(bool featureEnabled, float loyalty, bool isPaused)
+        /// <param name="resumeAboveLoyalty">Loyalty a paused settlement must exceed to resume (see <see cref="ResolveResumeThreshold"/>).</param>
+        public static RebellionPauseAction Decide(bool featureEnabled, float loyalty, bool isPaused, float resumeAboveLoyalty = ResumeAboveLoyalty)
         {
             if (!featureEnabled)
             {
@@ -37,9 +49,9 @@ namespace BannerlordSmartSuite.AutoSettlement
                 return RebellionPauseAction.Pause;
             }
 
-            // The 25-35 band is hysteresis for a paused settlement only. A settlement that never fell
-            // below 25 keeps auto-building there (many towns sit in this band for long periods).
-            if (loyalty <= ResumeAboveLoyalty)
+            // The band between 25 and the resume threshold is hysteresis for a paused settlement only.
+            // A settlement that never fell below 25 keeps auto-building there (many towns sit in this band for long periods).
+            if (loyalty <= Math.Max(PauseBelowLoyalty, resumeAboveLoyalty))
             {
                 return isPaused ? RebellionPauseAction.Hold : RebellionPauseAction.Normal;
             }

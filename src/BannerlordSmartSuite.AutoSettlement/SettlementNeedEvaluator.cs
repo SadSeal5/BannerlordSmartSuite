@@ -26,10 +26,15 @@ namespace BannerlordSmartSuite.AutoSettlement
 
             string settlementId = town.Settlement?.StringId;
             bool isPaused = pauseStore != null && pauseStore.HasPaused(settlementId);
+            // Castles have no Festivals and Games daily project, so pausing their queue gains nothing.
+            bool pauseApplies = Settings.Instance.EmergencyRebellionQueuePause && !town.IsCastle;
             RebellionPauseAction pauseAction = RebellionPausePolicy.Decide(
-                Settings.Instance.EmergencyRebellionQueuePause,
+                pauseApplies,
                 town.Loyalty,
-                isPaused);
+                isPaused,
+                RebellionPausePolicy.ResolveResumeThreshold(
+                    Settings.Instance.LoyaltyCriticalThreshold,
+                    Settings.Instance.DailyProjectHysteresis));
 
             switch (pauseAction)
             {
