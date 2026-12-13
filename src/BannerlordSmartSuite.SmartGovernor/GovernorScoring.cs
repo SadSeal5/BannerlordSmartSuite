@@ -69,17 +69,20 @@ namespace BannerlordSmartSuite.SmartGovernor
         public int SkillLevel { get; }
         public int AttributeLevel { get; }
         public int MatchingPerkCount { get; }
+        public bool IsIncumbent { get; }
 
         public PartyRoleCandidateInput(
             ClanPartyRoleKind role,
             int skillLevel = 0,
             int attributeLevel = 0,
-            int matchingPerkCount = 0)
+            int matchingPerkCount = 0,
+            bool isIncumbent = false)
         {
             Role = role;
             SkillLevel = skillLevel;
             AttributeLevel = attributeLevel;
             MatchingPerkCount = matchingPerkCount;
+            IsIncumbent = isIncumbent;
         }
     }
 
@@ -90,6 +93,12 @@ namespace BannerlordSmartSuite.SmartGovernor
         /// changes daily, so without it near-equal candidates swap fiefs back and forth on every daily re-evaluation.
         /// </summary>
         public const float IncumbencyBonus = 25f;
+
+        /// <summary>
+        /// Bonus for the hero already holding the evaluated party role, so near-equal heroes do not swap roles every day.
+        /// Worth about ten skill points.
+        /// </summary>
+        public const float PartyRoleIncumbencyBonus = 10f;
 
         public static float ScoreGovernor(in GovernorCandidateInput input)
         {
@@ -164,6 +173,11 @@ namespace BannerlordSmartSuite.SmartGovernor
             float score = Math.Max(0, input.SkillLevel) * 1.0f
                         + Math.Max(0, input.AttributeLevel) * 4.0f
                         + Math.Max(0, input.MatchingPerkCount) * 15.0f;
+
+            if (input.IsIncumbent)
+            {
+                score += PartyRoleIncumbencyBonus;
+            }
 
             // Small tiebreaker prefers universally high-impact roles when companion count is limited.
             switch (input.Role)

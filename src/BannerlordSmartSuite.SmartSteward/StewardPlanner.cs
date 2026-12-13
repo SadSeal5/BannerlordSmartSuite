@@ -41,6 +41,22 @@ namespace BannerlordSmartSuite.SmartSteward
             return Math.Max(0, Math.Min(desiredUnits, Math.Min(availableStock, maxByGold)));
         }
 
+        /// <summary>
+        /// Food units needed for the target number of days. Mirrors vanilla consumption: every 20 people eat one
+        /// unit a day, members count fully and prisoners count as half.
+        /// </summary>
+        public static int ComputeTargetFoodUnits(int targetDays, int memberCount, int prisonerCount)
+        {
+            if (targetDays <= 0)
+            {
+                return 0;
+            }
+
+            int eaters = Math.Max(0, memberCount) + Math.Max(0, prisonerCount) / 2;
+            float dailyConsumption = Math.Max(1f, eaters / 20f);
+            return (int)Math.Ceiling(targetDays * dailyConsumption);
+        }
+
         public static int ComputeSellableUnits(int itemCount, int unitPrice, int buyerGold)
         {
             if (itemCount <= 0 || unitPrice <= 0 || buyerGold <= 0)

@@ -281,13 +281,17 @@ namespace BannerlordSmartSuite.SmartCompanion
             // Only upgrade an existing mount: giving a horse to a deliberately unmounted (infantry) companion would
             // change their battle role and consume horses reserved for troop upgrades.
             int ridingSkill = hero.GetSkillValue(DefaultSkills.Riding);
+            // A harness only fits mounts of its own family (e.g. a horse harness does not fit a camel).
+            ItemObject harness = equipment[EquipmentIndex.HorseHarness].Item;
+            int? harnessFamily = harness?.ArmorComponent?.FamilyType;
             if (!equipment[EquipmentIndex.Horse].IsEmpty && TryEquipBestSlotUpgrade(
                 roster,
                 equipment,
                 EquipmentIndex.Horse,
                 lockedIds,
                 ScoreMountElement,
-                item => IsEligibleMount(item, ridingSkill),
+                item => IsEligibleMount(item, ridingSkill) &&
+                        (harnessFamily == null || item.HorseComponent.Monster?.FamilyType == harnessFamily),
                 out string mountDetail))
             {
                 upgradesCount++;
