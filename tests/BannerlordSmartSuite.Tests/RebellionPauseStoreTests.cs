@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using BannerlordSmartSuite.AutoSettlement;
 using Xunit;
 
@@ -20,6 +20,25 @@ namespace BannerlordSmartSuite.Tests
         public void Decide_PausesBelowThresholdAndResumesOnlyAfterRecovery(bool enabled, float loyalty, bool hasPaused, RebellionPauseAction expected)
         {
             Assert.Equal(expected, RebellionPausePolicy.Decide(enabled, loyalty, hasPaused));
+        }
+
+        [Theory]
+        [InlineData(40f, 10f, 50f)]  // defaults: festivals run until 50, so the queue stays paused until then
+        [InlineData(20f, 5f, 35f)]   // never resume below the 35 floor
+        [InlineData(40f, -5f, 40f)]  // negative hysteresis is ignored
+        public void ResolveResumeThreshold_MatchesDailyProjectFestivalExit(float critical, float hysteresis, float expected)
+        {
+            Assert.Equal(expected, RebellionPausePolicy.ResolveResumeThreshold(critical, hysteresis));
+        }
+
+        [Theory]
+        [InlineData(45f, true, RebellionPauseAction.Hold)]    // still within festival hysteresis
+        [InlineData(50f, true, RebellionPauseAction.Hold)]
+        [InlineData(51f, true, RebellionPauseAction.Resume)]
+        [InlineData(45f, false, RebellionPauseAction.Normal)] // never paused: keep auto-building
+        public void Decide_UsesConfiguredResumeThreshold(float loyalty, bool hasPaused, RebellionPauseAction expected)
+        {
+            Assert.Equal(expected, RebellionPausePolicy.Decide(true, loyalty, hasPaused, resumeAboveLoyalty: 50f));
         }
 
         [Fact]
