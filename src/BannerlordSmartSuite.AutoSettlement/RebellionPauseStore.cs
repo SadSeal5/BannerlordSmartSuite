@@ -25,13 +25,20 @@ namespace BannerlordSmartSuite.AutoSettlement
         public const float ResumeAboveLoyalty = 35f;
 
         /// <summary>
+        /// Upper bound for the resume threshold. Loyalty never exceeds 100 and MCM allows a critical threshold plus
+        /// hysteresis of up to 125, so without a cap a paused settlement could stay paused forever.
+        /// </summary>
+        public const float MaxResumeAboveLoyalty = 90f;
+
+        /// <summary>
         /// Loyalty a paused settlement must exceed before its queue comes back. The daily project logic keeps
         /// Festivals and Games until loyalty passes the critical threshold plus hysteresis, and festivals only
-        /// run while the queue is empty, so the queue stays paused until then (never below 35).
+        /// run while the queue is empty, so the queue stays paused until then (never below 35, never above 90).
         /// </summary>
         public static float ResolveResumeThreshold(float loyaltyCriticalThreshold, float dailyProjectHysteresis)
         {
-            return Math.Max(ResumeAboveLoyalty, loyaltyCriticalThreshold + Math.Max(0f, dailyProjectHysteresis));
+            float threshold = loyaltyCriticalThreshold + Math.Max(0f, dailyProjectHysteresis);
+            return Math.Min(MaxResumeAboveLoyalty, Math.Max(ResumeAboveLoyalty, threshold));
         }
 
         /// <param name="featureEnabled">The pause applies to this settlement (setting on and the settlement is a town, not a castle).</param>

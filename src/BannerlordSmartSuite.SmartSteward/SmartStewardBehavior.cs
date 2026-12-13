@@ -58,6 +58,10 @@ namespace BannerlordSmartSuite.SmartSteward
                 if (settings.AutoSellLoot)
                     AutoSellLoot(party, settlement, settings);
 
+                // Let prisoners who are ready to join do so before the rest are ransomed.
+                if (settings.AutoRecruitPrisoners)
+                    RecruitEligiblePrisoners(party);
+
                 if (settings.AutoRansomNonHeroPrisoners)
                     AutoRansomNonHeroPrisoners(party, settlement);
 
@@ -280,11 +284,16 @@ namespace BannerlordSmartSuite.SmartSteward
             if (party.PrisonRoster == null || party.PrisonRoster.TotalManCount <= 0)
                 return;
 
+            HashSet<string> lockedIds = CampaignSafe.GetLockedPrisonerIds();
             TroopRoster ransomRoster = TroopRoster.CreateDummyTroopRoster();
             for (int i = 0; i < party.PrisonRoster.Count; i++)
             {
                 TroopRosterElement element = party.PrisonRoster.GetElementCopyAtIndex(i);
                 if (element.Character == null || element.Character.IsHero || element.Number <= 0)
+                    continue;
+
+                // Prisoners locked in the party screen stay with the party.
+                if (element.Character.StringId != null && lockedIds.Contains(element.Character.StringId))
                     continue;
 
                 ransomRoster.AddToCounts(element.Character, element.Number, false, element.WoundedNumber);
@@ -320,6 +329,7 @@ namespace BannerlordSmartSuite.SmartSteward
                 prisonerSnapshot.Add(party.PrisonRoster.GetElementCopyAtIndex(i));
             }
 
+            HashSet<string> lockedIds = CampaignSafe.GetLockedPrisonerIds();
             int totalRecruited = 0;
             foreach (TroopRosterElement element in prisonerSnapshot)
             {
@@ -328,6 +338,10 @@ namespace BannerlordSmartSuite.SmartSteward
 
                 CharacterObject character = element.Character;
                 if (character == null || character.IsHero || element.Number <= 0)
+                    continue;
+
+                // Prisoners locked in the party screen are left as prisoners.
+                if (character.StringId != null && lockedIds.Contains(character.StringId))
                     continue;
 
                 int recruitable = model.CalculateRecruitableNumber(party.Party, character);

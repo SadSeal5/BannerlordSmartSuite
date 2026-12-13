@@ -25,7 +25,7 @@ A single-module quality-of-life suite for **Mount & Blade II: Bannerlord**, conf
 ### 2. Auto Settlement Builder
 - Monitors all player-owned towns and castles. The only saved state is a plain string listing queues paused for rebellion risk, so saves stay loadable without the mod.
 - Prioritizes Loyalty, Food, and Security crises while deduplicating relief already queued in `BuildingsInProgress`, then falls back to construction speed, wartime fortifications, economy, and garrison buildings.
-- Emergency rebellion pause moves a town's construction queue aside when loyalty drops below 25 so daily festivals stay active, and restores the same queue (including manually queued buildings; construction progress is kept) once loyalty recovers above `LoyaltyCriticalThreshold + DailyProjectHysteresis` (at least 35, the same point where the daily project leaves Festivals), or if the pause or builder is switched off. Castles are never paused because they have no festival project.
+- Emergency rebellion pause moves a town's construction queue aside when loyalty drops below 25 so daily festivals stay active, and restores the same queue (including manually queued buildings; construction progress is kept) once loyalty recovers above `LoyaltyCriticalThreshold + DailyProjectHysteresis` (clamped to 35-90; the same point where the daily project leaves Festivals), or if the pause or builder is switched off. Castles are never paused because they have no festival project.
 - Switches daily projects based on settlement needs with configurable hysteresis (`DailyProjectHysteresis`) to prevent flip-flopping near thresholds.
 - Optional `AutoBoostConstructionFund` automatically deposits gold into settlement construction reserves when player gold exceeds the configured minimum.
 
