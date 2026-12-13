@@ -94,6 +94,17 @@ namespace BannerlordSmartSuite.Tests
         }
 
         [Fact]
+        public void ScorePartyRole_IncumbentKeepsRoleAgainstSlightlyBetterChallenger()
+        {
+            var incumbent = new PartyRoleCandidateInput(ClanPartyRoleKind.Surgeon, skillLevel: 100, attributeLevel: 5, matchingPerkCount: 2, isIncumbent: true);
+            var slightlyBetter = new PartyRoleCandidateInput(ClanPartyRoleKind.Surgeon, skillLevel: 105, attributeLevel: 5, matchingPerkCount: 2);
+            var muchBetter = new PartyRoleCandidateInput(ClanPartyRoleKind.Surgeon, skillLevel: 130, attributeLevel: 5, matchingPerkCount: 2);
+
+            Assert.True(GovernorScoring.ScorePartyRole(in incumbent) > GovernorScoring.ScorePartyRole(in slightlyBetter));
+            Assert.True(GovernorScoring.ScorePartyRole(in muchBetter) > GovernorScoring.ScorePartyRole(in incumbent));
+        }
+
+        [Fact]
         public void ScorePartyRole_RewardsSkillAttributePerksAndAppliesDeterministicTiebreaker()
         {
             var higherSkill = new PartyRoleCandidateInput(ClanPartyRoleKind.Scout, skillLevel: 120, attributeLevel: 5, matchingPerkCount: 3);

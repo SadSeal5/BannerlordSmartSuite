@@ -77,6 +77,15 @@ namespace BannerlordSmartSuite.Tests
         }
 
         [Fact]
+        public void ComputeTargetFoodUnits_CountsPrisonersAsHalf()
+        {
+            Assert.Equal(15, StewardPlanner.ComputeTargetFoodUnits(15, memberCount: 20, prisonerCount: 0));
+            Assert.Equal(30, StewardPlanner.ComputeTargetFoodUnits(15, memberCount: 20, prisonerCount: 40));
+            Assert.Equal(15, StewardPlanner.ComputeTargetFoodUnits(15, memberCount: 5, prisonerCount: 0)); // at least 1/day
+            Assert.Equal(0, StewardPlanner.ComputeTargetFoodUnits(0, memberCount: 100, prisonerCount: 10));
+        }
+
+        [Fact]
         public void ComputeSellableUnits_CapsByBuyerGoldAndHandlesEdgeCases()
         {
             Assert.Equal(3, StewardPlanner.ComputeSellableUnits(itemCount: 10, unitPrice: 250, buyerGold: 800));

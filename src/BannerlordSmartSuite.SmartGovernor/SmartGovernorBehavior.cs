@@ -178,7 +178,8 @@ namespace BannerlordSmartSuite.SmartGovernor
                     int attrLevel = attribute != null ? hero.GetAttributeValue(attribute) : 0;
                     int perkCount = CountMatchingPartyRolePerks(hero, role);
 
-                    var input = new PartyRoleCandidateInput(roleKind, skillLevel, attrLevel, perkCount);
+                    bool isIncumbent = mainParty.GetRoleHolder(role) == hero;
+                    var input = new PartyRoleCandidateInput(roleKind, skillLevel, attrLevel, perkCount, isIncumbent);
                     scores[r, h] = GovernorScoring.ScorePartyRole(in input);
                 }
             }

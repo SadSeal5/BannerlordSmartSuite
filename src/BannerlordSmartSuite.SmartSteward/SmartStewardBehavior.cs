@@ -135,7 +135,10 @@ namespace BannerlordSmartSuite.SmartSteward
                 varietyAdded += buyCount;
             }
 
-            int targetFoodUnits = (int)Math.Ceiling(settings.TargetFoodDays * Math.Max(1f, party.MemberRoster.TotalManCount / 20f));
+            int targetFoodUnits = StewardPlanner.ComputeTargetFoodUnits(
+                settings.TargetFoodDays,
+                party.MemberRoster.TotalManCount,
+                party.PrisonRoster?.TotalManCount ?? 0);
             int deficit = targetFoodUnits - party.ItemRoster.TotalFood;
             if (deficit > 0)
             {

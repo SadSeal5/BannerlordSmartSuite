@@ -107,7 +107,8 @@ namespace BannerlordSmartSuite.SmartCaptain
                     {
                         if (teamAgent != null && teamAgent.IsActive() && teamAgent.IsHero && teamAgent != affectedAgent)
                         {
-                            if (!Settings.Instance.OptimizeMainHero && teamAgent.IsMainAgent)
+                            // Pulling a hero from another formation moves them; never move the player's own agent that way.
+                            if (teamAgent.IsMainAgent)
                                 continue;
 
                             if (teamAgent.Formation != null && teamAgent.Formation.Captain == teamAgent)
