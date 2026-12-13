@@ -24,7 +24,7 @@ namespace BannerlordSmartSuite.Core
                 SuiteLogger.Log("Initializing BannerlordSmartSuite Core Kernel v1.4.0...");
                 SuiteDiagnostics.IsEnabledProvider = () => Settings.Instance == null || Settings.Instance.DiagnosticsEnabled;
                 _harmony = new Harmony(HarmonyId);
-                _kernelContext = new KernelContext(_harmony, Settings.Instance);
+                _kernelContext = new KernelContext(_harmony);
 
                 PluginManager.Instance.DiscoverAndLoadPlugins(_kernelContext);
                 PluginManager.Instance.RegisterPatches(_harmony);
@@ -63,6 +63,13 @@ namespace BannerlordSmartSuite.Core
             {
                 SuiteLogger.Error("Error during OnMissionBehaviorInitialize:", ex);
             }
+        }
+
+        public override void OnGameEnd(Game game)
+        {
+            base.OnGameEnd(game);
+            // Diagnostic entries describe one campaign; do not carry them into the next one loaded this session.
+            SuiteDiagnostics.Clear();
         }
 
         protected override void OnSubModuleUnloaded()

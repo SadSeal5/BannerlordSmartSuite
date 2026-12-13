@@ -258,6 +258,7 @@ namespace BannerlordSmartSuite.SmartTroop
         {
             bool hasCavalryTarget = false;
             bool cavalryTargetBlockedByHorses = false;
+            bool footTargetNeeded = false;
 
             for (int tIdx = 0; tIdx < troop.UpgradeTargets.Length; tIdx++)
             {
@@ -268,7 +269,17 @@ namespace BannerlordSmartSuite.SmartTroop
                 }
 
                 ItemCategory req = target.UpgradeRequiresItemFromCategory;
-                if (req != null)
+                if (req == null)
+                {
+                    // A branch that needs no horse and fills a role the party is short of is worth taking now.
+                    if (target.Tier <= settings.MaxTroopTier &&
+                        deficits.TryGetValue(TroopClassifier.Classify(target), out int footDeficit) &&
+                        footDeficit > 0)
+                    {
+                        footTargetNeeded = true;
+                    }
+                }
+                else
                 {
                     hasCavalryTarget = true;
                     int avail = GetAvailableHorses(party, req, respectLocked, lockedItemIds);
@@ -279,7 +290,7 @@ namespace BannerlordSmartSuite.SmartTroop
                 }
             }
 
-            if (!hasCavalryTarget || !cavalryTargetBlockedByHorses)
+            if (!hasCavalryTarget || !cavalryTargetBlockedByHorses || footTargetNeeded)
             {
                 return false;
             }

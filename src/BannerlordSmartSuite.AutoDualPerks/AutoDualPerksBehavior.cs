@@ -16,9 +16,10 @@ namespace BannerlordSmartSuite.AutoDualPerks
     {
         public override void RegisterEvents()
         {
+            // OnSessionLaunched fires for both new and loaded games; listening to OnGameLoaded/OnNewGameCreated
+            // as well ran the full scan (all heroes x all perks with AI lords on) twice per session.
             CampaignEvents.OnSessionLaunchedEvent.AddNonSerializedListener(this, OnSessionLaunched);
-            CampaignEvents.OnGameLoadedEvent.AddNonSerializedListener(this, OnGameLoaded);
-            CampaignEvents.OnNewGameCreatedEvent.AddNonSerializedListener(this, OnNewGameCreated);
+            CampaignEvents.OnCharacterCreationIsOverEvent.AddNonSerializedListener(this, OnCharacterCreationIsOver);
             CampaignEvents.HeroGainedSkill.AddNonSerializedListener(this, OnHeroGainedSkill);
             CampaignEvents.NewCompanionAdded.AddNonSerializedListener(this, OnCompanionAdded);
         }
@@ -33,14 +34,24 @@ namespace BannerlordSmartSuite.AutoDualPerks
             CheckAndGrantEligibleHeroes();
         }
 
-        private void OnGameLoaded(CampaignGameStarter starter)
+        private void OnCharacterCreationIsOver(int _)
         {
-            CheckAndGrantEligibleHeroes();
-        }
+            // Character creation sets starting skills without skill-gain events, so check the player once it is done.
+            if (!Settings.Instance.ModEnabled || !Settings.Instance.AutoDualPerksEnabled || !Settings.Instance.DualPerksApplyToPlayer)
+                return;
 
-        private void OnNewGameCreated(CampaignGameStarter starter)
-        {
-            CheckAndGrantEligibleHeroes();
+            try
+            {
+                Hero mainHero = CampaignSafe.MainHero;
+                if (mainHero != null)
+                {
+                    CheckAndGrantAllPerks(mainHero);
+                }
+            }
+            catch (Exception ex)
+            {
+                SuiteLogger.Error("[AutoDualPerks] Error in OnCharacterCreationIsOver:", ex);
+            }
         }
 
         private void OnCompanionAdded(Hero newCompanion)

@@ -167,12 +167,14 @@ namespace BannerlordSmartSuite.Core.Plugins
     public class KernelContext : IKernelContext
     {
         public Harmony Harmony { get; }
-        public Settings Settings { get; }
 
-        public KernelContext(Harmony harmony, Settings settings)
+        // Read live: MCM may not have loaded the saved settings yet when the kernel is created in
+        // OnSubModuleLoad, so caching Settings.Instance there could pin a defaults-only fallback.
+        public Settings Settings => Settings.Instance;
+
+        public KernelContext(Harmony harmony)
         {
             Harmony = harmony;
-            Settings = settings;
         }
     }
 }

@@ -286,11 +286,13 @@ namespace BannerlordSmartSuite.AutoSettlement
             if (fundAmount <= 0)
                 return;
 
-            if (mainHero.Gold > Settings.Instance.AutoBoostMinPlayerGold &&
+            // The minimum applies to the gold left after the deposit, so a boost never takes the player below it.
+            if (mainHero.Gold - fundAmount >= Settings.Instance.AutoBoostMinPlayerGold &&
                 mainHero.Gold >= fundAmount &&
                 town.BoostBuildingProcess < fundAmount)
             {
-                GiveGoldAction.ApplyBetweenCharacters(mainHero, null, fundAmount, false);
+                // Our own notification replaces the vanilla gold message when settlement notifications are on.
+                GiveGoldAction.ApplyBetweenCharacters(mainHero, null, fundAmount, Settings.Instance.SettlementNotificationsEnabled);
                 town.BoostBuildingProcess += fundAmount;
                 SuiteDiagnostics.Record(
                     "AutoSettlement",
