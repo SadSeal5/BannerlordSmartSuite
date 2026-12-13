@@ -43,17 +43,17 @@ A single-module quality-of-life suite for **Mount & Blade II: Bannerlord**, conf
 
 ### 5. Smart Governor
 - Solves optimal governor-to-settlement and hero-to-party-role (`Scout`, `Quartermaster`, `Surgeon`, `Engineer`) assignments using `HungarianSolver` and `GovernorScoring`.
-- Weights culture match, settlement loyalty/food/construction crisis states, relevant skills, attributes, and matching governor/party-role perks.
+- Weights culture match, settlement loyalty/food/construction crisis states, relevant skills, attributes, and matching governor/party-role perks, with an incumbency bonus so governors are not reshuffled between fiefs every day.
 - Configurable options to respect manual assignments (`GovernorRespectManualAssignments`) and exclude active clan party leaders from governor duty (`GovernorExcludePartyLeaders`).
 
 ### 6. Smart Steward
-- Automatically maintains food variety and target food days (`MaintainFoodVariety`, `TargetFoodDays`) and stocks mounts/war horses (`AutoBuyWarHorsesForQuota`, `TargetHorseBuffer`) when entering towns while respecting `StewardMinGoldReserve`.
+- Automatically maintains food variety and target food days (`MaintainFoodVariety`, `TargetFoodDays`) and stocks mounts/war horses (`AutoBuyWarHorsesForQuota`, `TargetHorseBuffer`) when entering friendly towns (not castles) while respecting `StewardMinGoldReserve`; loot sales and ransoms run first so their proceeds fund purchases.
 - Optional `AutoSellLoot` sells unlocked non-food, non-mount, non-banner, non-trade-good equipment up to `AutoSellMaxTier` within buyer gold limits (`StewardPlanner`).
 - Optional `AutoRecruitPrisoners` recruits compliant prisoners on hourly party ticks when party space allows, and `AutoRansomNonHeroPrisoners` ransoms non-hero prisoners in towns.
 
 ### 7. Smart Companion
 - Evaluates companion archetypes (`InfantryCaptain`, `RangedCaptain`, `CavalryCaptain`, `GovernorSteward`) automatically from highest skills or via `CompanionBuildFocus` override (`CompanionOptimizer`).
-- Optional `AutoEquipCompanions` equips higher-scoring unlocked armor (Head, Body, Leg, Gloves, Cape) and eligible mounts from player inventory.
+- Optional `AutoEquipCompanions` equips higher-scoring unlocked armor (Head, Body, Leg, Gloves, Cape) and upgrades already-equipped mounts from player inventory (unmounted companions are not given horses).
 - Optional `AutoAllocateCompanionPoints` spends unspent companion attribute and focus points along archetype-priority attributes and skills.
 
 ### 8. Diagnostics

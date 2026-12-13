@@ -328,7 +328,8 @@ namespace BannerlordSmartSuite.SmartGovernor
                         loyaltyPerkCount: perks.LoyaltyPerks,
                         foodPerkCount: perks.FoodPerks,
                         constructionPerkCount: perks.ConstructionPerks,
-                        prosperityPerkCount: perks.ProsperityPerks);
+                        prosperityPerkCount: perks.ProsperityPerks,
+                        isIncumbent: town.Governor == hero);
 
                     scores[t, h] = GovernorScoring.ScoreGovernor(in input);
                 }

@@ -40,7 +40,12 @@ namespace BannerlordSmartSuite.SmartSteward
 
         private void OnAfterSettlementEntered(MobileParty party, Settlement settlement, Hero hero)
         {
-            if (party == null || party != MobileParty.MainParty || settlement?.Town == null || settlement.ItemRoster == null)
+            // Castles also carry a Town component but have no market or ransom broker, so only real towns qualify.
+            if (party == null || party != MobileParty.MainParty || settlement == null || !settlement.IsTown || settlement.Town == null || settlement.ItemRoster == null)
+                return;
+
+            // Sneaking into a hostile town (disguise) must not trade or sell prisoners.
+            if (settlement.MapFaction != null && party.MapFaction != null && FactionManager.IsAtWarAgainstFaction(settlement.MapFaction, party.MapFaction))
                 return;
 
             Settings settings = Settings.Instance;
@@ -49,17 +54,18 @@ namespace BannerlordSmartSuite.SmartSteward
 
             try
             {
-                if (settings.MaintainFoodVariety)
-                    MaintainFoodVariety(party, settlement, settings);
-
-                if (settings.AutoBuyWarHorsesForQuota)
-                    AutoBuyWarHorsesForQuota(party, settlement, settings);
-
+                // Sell and ransom first so the proceeds are available for provisioning purchases.
                 if (settings.AutoSellLoot)
                     AutoSellLoot(party, settlement, settings);
 
                 if (settings.AutoRansomNonHeroPrisoners)
                     AutoRansomNonHeroPrisoners(party, settlement);
+
+                if (settings.MaintainFoodVariety)
+                    MaintainFoodVariety(party, settlement, settings);
+
+                if (settings.AutoBuyWarHorsesForQuota)
+                    AutoBuyWarHorsesForQuota(party, settlement, settings);
             }
             catch (Exception ex)
             {
@@ -335,6 +341,9 @@ namespace BannerlordSmartSuite.SmartSteward
 
                 party.PrisonRoster.AddToCounts(character, -toRecruit, false, -woundedToMove, -(toRecruit * conformityCost));
                 party.MemberRoster.AddToCounts(character, toRecruit, false, woundedToMove);
+
+                // Apply the same morale consequence vanilla applies when recruiting prisoners via the party screen.
+                party.RecentEventsMorale += model.GetPrisonerRecruitmentMoraleEffect(party.Party, character, toRecruit);
 
                 freeSlots -= toRecruit;
                 totalRecruited += toRecruit;
