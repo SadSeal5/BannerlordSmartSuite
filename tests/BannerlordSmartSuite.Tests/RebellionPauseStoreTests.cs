@@ -11,6 +11,8 @@ namespace BannerlordSmartSuite.Tests
         [InlineData(true, 20f, true, RebellionPauseAction.Pause)]
         [InlineData(true, 30f, true, RebellionPauseAction.Hold)]
         [InlineData(true, 35f, true, RebellionPauseAction.Hold)]
+        [InlineData(true, 30f, false, RebellionPauseAction.Normal)] // never paused: keep auto-building in the 25-35 band
+        [InlineData(true, 25f, false, RebellionPauseAction.Normal)]
         [InlineData(true, 36f, true, RebellionPauseAction.Resume)]
         [InlineData(true, 60f, false, RebellionPauseAction.Normal)]
         [InlineData(false, 10f, true, RebellionPauseAction.Resume)]
@@ -35,14 +37,33 @@ namespace BannerlordSmartSuite.Tests
         }
 
         [Fact]
-        public void Pause_IgnoresEmptyQueuesAndInvalidIds()
+        public void Pause_IgnoresInvalidIds()
+        {
+            var store = new RebellionPauseStore();
+            store.Pause("town_B", new[] { "", null, "bad,id", "bad:id", "building_walls" });
+            store.Pause(null, new[] { "building_walls" });
+            store.Pause("bad:town", new[] { "building_walls" });
+
+            Assert.Equal(1, store.Count);
+            Assert.True(store.TryTake("town_B", out List<string> ids));
+            Assert.Equal(new[] { "building_walls" }, ids);
+        }
+
+        [Fact]
+        public void Pause_WithEmptyQueueStillMarksSettlementPausedAndSurvivesSave()
         {
             var store = new RebellionPauseStore();
             store.Pause("town_A", new string[0]);
-            store.Pause("town_B", new[] { "", null, "bad,id", "bad:id" });
-            store.Pause(null, new[] { "building_walls" });
+            store.Pause("town_B", new[] { "building_walls" });
 
-            Assert.Equal(0, store.Count);
+            Assert.True(store.HasPaused("town_A"));
+
+            RebellionPauseStore loaded = RebellionPauseStore.Deserialize(store.Serialize());
+            Assert.Equal(2, loaded.Count);
+            Assert.True(loaded.TryTake("town_A", out List<string> a));
+            Assert.Empty(a);
+            Assert.True(loaded.TryTake("town_B", out List<string> b));
+            Assert.Equal(new[] { "building_walls" }, b);
         }
 
         [Fact]
@@ -65,7 +86,8 @@ namespace BannerlordSmartSuite.Tests
         [InlineData(null)]
         [InlineData("")]
         [InlineData("garbage")]
-        [InlineData(":no_key\nno_value:")]
+        [InlineData(":no_key\n:")]
+        [InlineData("bad,town:building_walls")]
         public void Deserialize_ToleratesMissingOrCorruptData(string data)
         {
             Assert.Equal(0, RebellionPauseStore.Deserialize(data).Count);

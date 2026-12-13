@@ -10,7 +10,7 @@ namespace BannerlordSmartSuite.AutoSettlement
         Normal,
         /// <summary>Loyalty is critical: move the construction queue aside so daily festivals run.</summary>
         Pause,
-        /// <summary>Loyalty is recovering: keep the queue empty, change nothing.</summary>
+        /// <summary>Loyalty is recovering after a pause: keep the queue as it is, change nothing.</summary>
         Hold,
         /// <summary>Rebellion risk has passed (or the feature was turned off): put the paused queue back.</summary>
         Resume
@@ -24,11 +24,12 @@ namespace BannerlordSmartSuite.AutoSettlement
         public const float PauseBelowLoyalty = 25f;
         public const float ResumeAboveLoyalty = 35f;
 
-        public static RebellionPauseAction Decide(bool featureEnabled, float loyalty, bool hasPausedQueue)
+        /// <param name="isPaused">The settlement was paused earlier (loyalty fell below 25) and has not resumed yet.</param>
+        public static RebellionPauseAction Decide(bool featureEnabled, float loyalty, bool isPaused)
         {
             if (!featureEnabled)
             {
-                return hasPausedQueue ? RebellionPauseAction.Resume : RebellionPauseAction.Normal;
+                return isPaused ? RebellionPauseAction.Resume : RebellionPauseAction.Normal;
             }
 
             if (loyalty < PauseBelowLoyalty)
@@ -36,12 +37,14 @@ namespace BannerlordSmartSuite.AutoSettlement
                 return RebellionPauseAction.Pause;
             }
 
+            // The 25-35 band is hysteresis for a paused settlement only. A settlement that never fell
+            // below 25 keeps auto-building there (many towns sit in this band for long periods).
             if (loyalty <= ResumeAboveLoyalty)
             {
-                return RebellionPauseAction.Hold;
+                return isPaused ? RebellionPauseAction.Hold : RebellionPauseAction.Normal;
             }
 
-            return hasPausedQueue ? RebellionPauseAction.Resume : RebellionPauseAction.Normal;
+            return isPaused ? RebellionPauseAction.Resume : RebellionPauseAction.Normal;
         }
     }
 
@@ -49,6 +52,8 @@ namespace BannerlordSmartSuite.AutoSettlement
     /// Remembers, per settlement, which buildings were in the construction queue when it was paused for
     /// rebellion risk, so the same queue (including manual choices) can be restored once loyalty recovers.
     /// Keyed by settlement StringId; values are building type StringIds in queue order.
+    /// A settlement whose queue was empty when it was paused is still recorded (with an empty list),
+    /// so it stays in the paused state until loyalty recovers.
     /// Serialized to a single string so the save data stays a plain primitive.
     /// </summary>
     public sealed class RebellionPauseStore
@@ -67,7 +72,8 @@ namespace BannerlordSmartSuite.AutoSettlement
         }
 
         /// <summary>
-        /// Adds buildings to the settlement's paused queue, keeping earlier entries first and skipping duplicates.
+        /// Marks the settlement as paused and adds buildings to its paused queue, keeping earlier entries first
+        /// and skipping duplicates. An empty list still marks the settlement as paused.
         /// </summary>
         public void Pause(string settlementId, IEnumerable<string> buildingTypeIds)
         {
@@ -89,10 +95,7 @@ namespace BannerlordSmartSuite.AutoSettlement
                 }
             }
 
-            if (queue.Count > 0)
-            {
-                _paused[settlementId] = queue;
-            }
+            _paused[settlementId] = queue;
         }
 
         /// <summary>
@@ -124,17 +127,16 @@ namespace BannerlordSmartSuite.AutoSettlement
             var sb = new StringBuilder();
             foreach (KeyValuePair<string, List<string>> entry in _paused)
             {
-                if (entry.Value == null || entry.Value.Count == 0)
-                {
-                    continue;
-                }
-
                 if (sb.Length > 0)
                 {
                     sb.Append(EntrySeparator);
                 }
 
-                sb.Append(entry.Key).Append(KeySeparator).Append(string.Join(ValueSeparator.ToString(), entry.Value));
+                sb.Append(entry.Key).Append(KeySeparator);
+                if (entry.Value != null)
+                {
+                    sb.Append(string.Join(ValueSeparator.ToString(), entry.Value));
+                }
             }
 
             return sb.ToString();
@@ -151,13 +153,14 @@ namespace BannerlordSmartSuite.AutoSettlement
             foreach (string line in data.Split(EntrySeparator))
             {
                 int sep = line.IndexOf(KeySeparator);
-                if (sep <= 0 || sep == line.Length - 1)
+                if (sep <= 0)
                 {
                     continue;
                 }
 
                 string settlementId = line.Substring(0, sep).Trim();
-                string[] ids = line.Substring(sep + 1).Split(ValueSeparator);
+                string values = line.Substring(sep + 1).Trim();
+                string[] ids = values.Length == 0 ? new string[0] : values.Split(ValueSeparator);
                 for (int i = 0; i < ids.Length; i++)
                 {
                     ids[i] = ids[i].Trim();

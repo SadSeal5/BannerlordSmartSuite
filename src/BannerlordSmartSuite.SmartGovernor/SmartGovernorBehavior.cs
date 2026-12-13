@@ -248,7 +248,11 @@ namespace BannerlordSmartSuite.SmartGovernor
                     continue;
                 }
 
-                if (respectManual && settlement.Town.Governor != null)
+                Hero currentGovernor = settlement.Town.Governor;
+                if (!GovernorScoring.ShouldEvaluateTownGovernor(
+                        respectManual,
+                        hasGovernor: currentGovernor != null,
+                        governorIsActive: currentGovernor != null && currentGovernor.IsActive))
                 {
                     continue;
                 }

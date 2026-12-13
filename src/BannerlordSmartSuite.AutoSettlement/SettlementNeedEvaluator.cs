@@ -25,11 +25,11 @@ namespace BannerlordSmartSuite.AutoSettlement
                 return;
 
             string settlementId = town.Settlement?.StringId;
-            bool hasPausedQueue = pauseStore != null && pauseStore.HasPaused(settlementId);
+            bool isPaused = pauseStore != null && pauseStore.HasPaused(settlementId);
             RebellionPauseAction pauseAction = RebellionPausePolicy.Decide(
                 Settings.Instance.EmergencyRebellionQueuePause,
                 town.Loyalty,
-                hasPausedQueue);
+                isPaused);
 
             switch (pauseAction)
             {
@@ -38,7 +38,7 @@ namespace BannerlordSmartSuite.AutoSettlement
                     return;
 
                 case RebellionPauseAction.Hold:
-                    // Keep queue clear while loyalty recovers so daily festivals remain active
+                    // A paused settlement is recovering: do not auto-queue yet so daily festivals remain active
                     return;
 
                 case RebellionPauseAction.Resume:
@@ -101,7 +101,16 @@ namespace BannerlordSmartSuite.AutoSettlement
         private static void PauseQueue(Town town, RebellionPauseStore pauseStore)
         {
             if (town.BuildingsInProgress.Count == 0)
+            {
+                // Nothing to move aside, but remember the pause so the 25-35 band holds auto-queueing
+                // until loyalty has really recovered (otherwise construction would restart at 25).
+                if (pauseStore != null && !pauseStore.HasPaused(town.Settlement?.StringId))
+                {
+                    pauseStore.Pause(town.Settlement?.StringId, new string[0]);
+                }
+
                 return;
+            }
 
             int pausedCount = town.BuildingsInProgress.Count;
             if (pauseStore != null)
