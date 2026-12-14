@@ -184,7 +184,7 @@ namespace BannerlordSmartSuite.SmartSteward
                 if (item == null || element.Amount <= 0 || !IsHorseCategory(item))
                     continue;
 
-                if (lockedIds.Contains(item.StringId))
+                if (CampaignSafe.IsItemLocked(lockedIds, element.EquipmentElement))
                     continue;
 
                 currentHorses += element.Amount;
@@ -241,7 +241,7 @@ namespace BannerlordSmartSuite.SmartSteward
                     continue;
 
                 int unitPrice = town.GetItemPrice(element.EquipmentElement, party, true);
-                bool isLocked = lockedIds.Contains(item.StringId);
+                bool isLocked = CampaignSafe.IsItemLocked(lockedIds, element.EquipmentElement);
                 int itemTierOneBased = (int)item.Tier + 1;
 
                 if (!StewardPlanner.ShouldSellLootItem(

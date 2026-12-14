@@ -47,7 +47,7 @@ namespace BannerlordSmartSuite.AutoSettlement
             try
             {
                 SettlementNeedEvaluator.EvaluateAndEnqueue(settlement.Town, _pauseStore);
-                DailyProjectEvaluator.EvaluateDailyProject(settlement.Town);
+                DailyProjectEvaluator.EvaluateDailyProject(settlement.Town, _pauseStore.HasPaused(settlement.StringId));
             }
             catch (Exception ex)
             {
