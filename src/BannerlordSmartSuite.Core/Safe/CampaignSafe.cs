@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.ViewModelCollection;
 using TaleWorlds.Core;
 
 namespace BannerlordSmartSuite.Core.Safe
@@ -82,7 +83,43 @@ namespace BannerlordSmartSuite.Core.Safe
         }
 
         /// <summary>
-        /// Returns case-insensitive StringIds of locked inventory items from the campaign view tracker, or an empty set if unavailable.
+        /// The key the inventory screen stores when the player locks this item stack. Vanilla builds it from the
+        /// whole equipment element (item and modifier), so a plain item StringId does not match a locked modified item.
+        /// </summary>
+        public static string GetItemLockKey(EquipmentElement element)
+        {
+            if (element.Item == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                return CampaignUIHelper.GetItemLockStringID(element);
+            }
+            catch
+            {
+                return element.Item.StringId + (element.ItemModifier != null ? element.ItemModifier.StringId : string.Empty);
+            }
+        }
+
+        /// <summary>
+        /// True when this exact item stack (item and modifier) is locked in the inventory screen.
+        /// </summary>
+        public static bool IsItemLocked(HashSet<string> lockedInventoryIds, EquipmentElement element)
+        {
+            if (lockedInventoryIds == null || lockedInventoryIds.Count == 0)
+            {
+                return false;
+            }
+
+            string key = GetItemLockKey(element);
+            return !string.IsNullOrEmpty(key) && lockedInventoryIds.Contains(key);
+        }
+
+        /// <summary>
+        /// Returns the case-insensitive lock keys of locked inventory items (see <see cref="GetItemLockKey"/>) from the
+        /// campaign view tracker, or an empty set if unavailable.
         /// </summary>
         public static HashSet<string> GetLockedInventoryIds()
         {

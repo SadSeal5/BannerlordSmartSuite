@@ -11,7 +11,8 @@ namespace BannerlordSmartSuite.AutoSettlement
 {
     public static class DailyProjectEvaluator
     {
-        public static void EvaluateDailyProject(Town town)
+        /// <param name="rebellionPaused">The town's construction queue is paused for rebellion risk.</param>
+        public static void EvaluateDailyProject(Town town, bool rebellionPaused = false)
         {
             if (town == null || !Settings.Instance.ModEnabled || !Settings.Instance.AutoSettlementBuilderEnabled)
                 return;
@@ -20,7 +21,7 @@ namespace BannerlordSmartSuite.AutoSettlement
             {
                 Building targetDaily = town.IsCastle
                     ? SelectCastleDailyProject(town)
-                    : SelectTownDailyProject(town);
+                    : SelectTownDailyProject(town, rebellionPaused);
 
                 if (targetDaily != null && town.CurrentDefaultBuilding != targetDaily)
                 {
@@ -82,9 +83,11 @@ namespace BannerlordSmartSuite.AutoSettlement
             }
         }
 
-        private static Building SelectTownDailyProject(Town town)
+        private static Building SelectTownDailyProject(Town town, bool rebellionPaused)
         {
-            if (ShouldUseLoyaltyDailyProject(town))
+            // A queue paused for rebellion risk only helps if Festivals and Games run meanwhile, even when the
+            // Loyalty Critical Threshold is set below the pause threshold.
+            if (rebellionPaused || ShouldUseLoyaltyDailyProject(town))
             {
                 return town.Buildings.FirstOrDefault(b =>
                         b.BuildingType.IsDailyProject &&

@@ -261,6 +261,7 @@ namespace BannerlordSmartSuite.SmartCompanion
 
             int upgradesCount = 0;
             var details = new List<string>();
+            bool isFemale = hero.IsFemale;
 
             foreach (EquipmentIndex slot in ArmorSlots)
             {
@@ -270,7 +271,7 @@ namespace BannerlordSmartSuite.SmartCompanion
                     slot,
                     lockedIds,
                     ScoreArmorElement,
-                    item => item.HasArmorComponent && item.ArmorComponent != null,
+                    item => item.HasArmorComponent && item.ArmorComponent != null && IsUsableByGender(item, isFemale),
                     out string detail))
                 {
                     upgradesCount++;
@@ -336,7 +337,7 @@ namespace BannerlordSmartSuite.SmartCompanion
                     continue;
                 }
 
-                if (lockedIds != null && !string.IsNullOrEmpty(item.StringId) && lockedIds.Contains(item.StringId))
+                if (CampaignSafe.IsItemLocked(lockedIds, candidate))
                 {
                     continue;
                 }
@@ -368,6 +369,15 @@ namespace BannerlordSmartSuite.SmartCompanion
             equipment[slot] = new EquipmentElement(bestCandidate.Item, bestCandidate.ItemModifier);
             detail = $"{slot}: {bestCandidate.GetModifiedItemName()} ({currentScore:0.#}->{bestScore:0.#})";
             return true;
+        }
+
+        private static bool IsUsableByGender(ItemObject item, bool isFemale)
+        {
+            // Some armor is flagged for one gender only; the inventory screen refuses to equip it on the other.
+            ItemFlags flags = item.ItemFlags;
+            return isFemale
+                ? (flags & ItemFlags.NotUsableByFemale) == 0
+                : (flags & ItemFlags.NotUsableByMale) == 0;
         }
 
         private static bool IsEligibleMount(ItemObject item, int ridingSkill)

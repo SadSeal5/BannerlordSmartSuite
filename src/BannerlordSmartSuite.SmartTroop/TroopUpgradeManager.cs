@@ -65,7 +65,7 @@ namespace BannerlordSmartSuite.SmartTroop
 
             bool respectLocked = isMain && settings.RespectLockedTroops;
             HashSet<string> lockedTroopIds = respectLocked ? GetLockedTroopIds() : null;
-            HashSet<string> lockedItemIds = respectLocked ? GetLockedInventoryIds() : null;
+            HashSet<string> lockedItemIds = respectLocked ? CampaignSafe.GetLockedInventoryIds() : null;
 
             var targetPercents = new Dictionary<TroopRole, float>
             {
@@ -622,7 +622,7 @@ namespace BannerlordSmartSuite.SmartTroop
                 ItemObject item = element.EquipmentElement.Item;
                 if (item != null && item.ItemCategory == category)
                 {
-                    if (respectLocked && lockedItemIds != null && item.StringId != null && lockedItemIds.Contains(item.StringId))
+                    if (respectLocked && CampaignSafe.IsItemLocked(lockedItemIds, element.EquipmentElement))
                     {
                         continue;
                     }
@@ -646,7 +646,7 @@ namespace BannerlordSmartSuite.SmartTroop
                 ItemObject item = el.EquipmentElement.Item;
                 if (item != null && item.ItemCategory == category && el.Amount > 0)
                 {
-                    if (respectLocked && lockedItemIds != null && item.StringId != null && lockedItemIds.Contains(item.StringId))
+                    if (respectLocked && CampaignSafe.IsItemLocked(lockedItemIds, el.EquipmentElement))
                     {
                         continue;
                     }
@@ -667,7 +667,10 @@ namespace BannerlordSmartSuite.SmartTroop
                     break;
                 }
 
-                int currentAmount = party.ItemRoster.GetItemNumber(element.EquipmentElement.Item);
+                // Count this exact stack (item and modifier): GetItemNumber sums every modifier of the item, which
+                // would remove more from this stack than it holds and consume fewer horses than troops upgraded.
+                int index = party.ItemRoster.FindIndexOfElement(element.EquipmentElement);
+                int currentAmount = index >= 0 ? party.ItemRoster.GetElementNumber(index) : 0;
                 if (currentAmount <= 0)
                 {
                     continue;
@@ -703,34 +706,6 @@ namespace BannerlordSmartSuite.SmartTroop
             catch (Exception ex)
             {
                 SuiteLogger.DebugLog($"Failed to read locked troop IDs: {ex.Message}");
-            }
-            return locked;
-        }
-
-        private static HashSet<string> GetLockedInventoryIds()
-        {
-            var locked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            try
-            {
-                var tracker = Campaign.Current?.GetCampaignBehavior<IViewDataTracker>();
-                if (tracker != null)
-                {
-                    var locks = tracker.GetInventoryLocks();
-                    if (locks != null)
-                    {
-                        foreach (string id in locks)
-                        {
-                            if (!string.IsNullOrEmpty(id))
-                            {
-                                locked.Add(id);
-                            }
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                SuiteLogger.DebugLog($"Failed to read locked inventory IDs: {ex.Message}");
             }
             return locked;
         }
