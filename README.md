@@ -1,4 +1,4 @@
-# Bannerlord Smart Suite (`v1.4.0`)
+# Bannerlord Smart Suite (`v1.5.0`)
 
 A single-module quality-of-life suite for **Mount & Blade II: Bannerlord**, configurable in-game via **MCM v5 (Mod Configuration Menu)** with automatic English and Turkish localization (`Auto`, `English`, `Türkçe`).
 

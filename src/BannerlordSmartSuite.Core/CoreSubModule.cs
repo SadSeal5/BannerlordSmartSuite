@@ -21,7 +21,7 @@ namespace BannerlordSmartSuite.Core
             base.OnSubModuleLoad();
             try
             {
-                SuiteLogger.Log("Initializing BannerlordSmartSuite Core Kernel v1.4.0...");
+                SuiteLogger.Log("Initializing BannerlordSmartSuite Core Kernel v1.5.0...");
                 SuiteDiagnostics.IsEnabledProvider = () => Settings.Instance == null || Settings.Instance.DiagnosticsEnabled;
                 _harmony = new Harmony(HarmonyId);
                 _kernelContext = new KernelContext(_harmony);
