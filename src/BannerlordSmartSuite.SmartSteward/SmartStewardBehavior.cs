@@ -82,6 +82,11 @@ namespace BannerlordSmartSuite.SmartSteward
             if (party == null || party != MobileParty.MainParty)
                 return;
 
+            // Like SmartTroop: never change the roster of a party that is in a battle or raid; the map event
+            // tracks its troops. Recruitment resumes on the next hourly tick after it ends.
+            if (party.MapEvent != null)
+                return;
+
             Settings settings = Settings.Instance;
             if (!settings.ModEnabled || !settings.SmartStewardEnabled || !settings.AutoRecruitPrisoners)
                 return;
