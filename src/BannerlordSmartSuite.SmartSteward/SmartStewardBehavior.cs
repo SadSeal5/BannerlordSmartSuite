@@ -334,6 +334,7 @@ namespace BannerlordSmartSuite.SmartSteward
 
             HashSet<string> lockedIds = CampaignSafe.GetLockedPrisonerIds();
             int totalRecruited = 0;
+            var recruitedRoster = new FlattenedTroopRoster();
             foreach (TroopRosterElement element in prisonerSnapshot)
             {
                 if (freeSlots <= 0)
@@ -362,8 +363,22 @@ namespace BannerlordSmartSuite.SmartSteward
                 // Apply the same morale consequence vanilla applies when recruiting prisoners via the party screen.
                 party.RecentEventsMorale += model.GetPrisonerRecruitmentMoraleEffect(party.Party, character, toRecruit);
 
+                recruitedRoster.Add(character, toRecruit, woundedToMove);
                 freeSlots -= toRecruit;
                 totalRecruited += toRecruit;
+            }
+
+            if (totalRecruited > 0)
+            {
+                // The party screen fires this event when the player recruits prisoners; quests and other behaviors listen to it.
+                try
+                {
+                    CampaignEventDispatcher.Instance?.OnMainPartyPrisonerRecruited(recruitedRoster);
+                }
+                catch (Exception ex)
+                {
+                    SuiteLogger.DebugLog($"Prisoner recruitment event dispatch failed: {ex.Message}");
+                }
             }
 
             if (totalRecruited > 0)

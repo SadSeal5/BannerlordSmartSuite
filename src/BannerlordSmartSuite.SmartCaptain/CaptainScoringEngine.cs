@@ -360,14 +360,15 @@ namespace BannerlordSmartSuite.SmartCaptain
 
         public static bool CheckHasHorse(Hero hero, Agent agent)
         {
-            if (agent != null)
+            // A spawned agent is the truth: one whose horse died or who was dismounted is on foot, whatever its
+            // spawn or campaign equipment says.
+            if (agent != null && agent.IsActive())
             {
-                if (agent.HasMount || agent.MountAgent != null)
-                    return true;
-
-                if (agent.SpawnEquipment != null && agent.SpawnEquipment[EquipmentIndex.Horse].Item != null)
-                    return true;
+                return agent.HasMount || agent.MountAgent != null;
             }
+
+            if (agent != null && agent.SpawnEquipment != null && agent.SpawnEquipment[EquipmentIndex.Horse].Item != null)
+                return true;
 
             if (hero != null && hero.BattleEquipment != null)
             {

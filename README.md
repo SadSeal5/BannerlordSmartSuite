@@ -32,7 +32,7 @@ A single-module quality-of-life suite for **Mount & Blade II: Bannerlord**, conf
 ### 3. Smart Troop Upgrade
 - Configurable target army ratios across Shield Infantry, Shock Infantry, Ranged, Melee Cavalry, and Horse Archers, with optional automatic normalization to 100% (`NormalizeRoleQuotas`).
 - Upgrade tree lookahead (`EnableTreeLookahead`) evaluates downstream troop branches so recruits advance toward needed roles.
-- Enforces gold and mount reserve buffers, cheapest-horse-first consumption, max troop tier cap, locked troop protection, noble prioritization, and per-role culture priorities.
+- Enforces gold and mount reserve buffers, cheapest-horse-first consumption, max troop tier cap, locked troop protection, noble prioritization, and per-role culture priorities. Auto-upgrades give the party leader the same Leadership XP and fire the same upgrade event as upgrading in the party screen.
 - Supports clan member parties (funded from either `Clan Party Budget` or `Player Gold` via `ClanPartyGoldSource`) and player-owned garrisons.
 - Manual hotkey: `Ctrl + Shift + U` triggers an immediate upgrade pass.
 
