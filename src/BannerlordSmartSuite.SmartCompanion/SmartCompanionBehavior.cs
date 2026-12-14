@@ -146,7 +146,8 @@ namespace BannerlordSmartSuite.SmartCompanion
                 AllocatePoints(hero, settings);
             }
 
-            if (settings.AutoEquipCompanions)
+            // Vanilla blocks equipment changes for some heroes (e.g. during certain quests); respect that.
+            if (settings.AutoEquipCompanions && hero.CanHeroEquipmentBeChanged())
             {
                 EquipUpgrades(hero, lockedIds);
             }

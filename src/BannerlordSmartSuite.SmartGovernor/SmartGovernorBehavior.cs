@@ -7,6 +7,7 @@ using BannerlordSmartSuite.Core.Logging;
 using BannerlordSmartSuite.Core.Safe;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.CampaignSystem.CampaignBehaviors;
 using TaleWorlds.CampaignSystem.CharacterDevelopment;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Settlements;
@@ -268,9 +269,17 @@ namespace BannerlordSmartSuite.SmartGovernor
 
             List<Hero> candidates = CollectClanHeroes(playerClan);
             var eligibleHeroes = new List<Hero>();
+            IAlleyCampaignBehavior alleyBehavior = Campaign.Current?.GetCampaignBehavior<IAlleyCampaignBehavior>();
 
             foreach (Hero hero in candidates)
             {
+                // Vanilla never lets a governor lead an alley; keep the reverse true as well so an alley is not
+                // left without its leader.
+                if (IsPlayerAlleyLeader(alleyBehavior, hero))
+                {
+                    continue;
+                }
+
                 // Only idle heroes may govern: never pull anyone out of the player's party, a clan party or a caravan.
                 // Heroes who are travelling, disabled (e.g. away on a quest's alternative solution) or fugitive are not idle either.
                 bool governsTargetTown = hero.GovernorOf != null && targetTowns.Contains(hero.GovernorOf);
@@ -363,6 +372,23 @@ namespace BannerlordSmartSuite.SmartGovernor
                 {
                     SuiteLogger.Error($"[SmartGovernor] Failed assigning '{hero.Name}' as governor of '{town.Name}':", ex);
                 }
+            }
+        }
+
+        private static bool IsPlayerAlleyLeader(IAlleyCampaignBehavior alleyBehavior, Hero hero)
+        {
+            if (alleyBehavior == null || hero == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                return alleyBehavior.IsHeroAlleyLeaderOfAnyPlayerAlley(hero);
+            }
+            catch
+            {
+                return false;
             }
         }
 
