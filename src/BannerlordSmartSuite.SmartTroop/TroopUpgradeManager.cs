@@ -6,6 +6,7 @@ using BannerlordSmartSuite.Core.Safe;
 using System;
 using System.Collections.Generic;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.CharacterDevelopment;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Roster;
 using TaleWorlds.Core;
@@ -429,6 +430,41 @@ namespace BannerlordSmartSuite.SmartTroop
             if (bestReqCategory != null)
             {
                 ConsumeHorses(party, bestReqCategory, countToUpgrade, respectLocked, lockedItemIds);
+            }
+
+            NotifyTroopsUpgraded(party, troop, bestTarget, countToUpgrade);
+        }
+
+        /// <summary>
+        /// Runs the side effects vanilla applies when troops are upgraded (party screen or AI upgrades):
+        /// the leader's Leadership XP and, for the player's party, the upgrade event quests and other behaviors listen to.
+        /// </summary>
+        private static void NotifyTroopsUpgraded(MobileParty party, CharacterObject troop, CharacterObject target, int count)
+        {
+            if (count <= 0)
+            {
+                return;
+            }
+
+            try
+            {
+                SkillLevelingManager.OnUpgradeTroops(party.Party, troop, target, count);
+            }
+            catch (Exception ex)
+            {
+                SuiteLogger.DebugLog($"Upgrade skill XP hook failed: {ex.Message}");
+            }
+
+            if (party == MobileParty.MainParty)
+            {
+                try
+                {
+                    CampaignEventDispatcher.Instance?.OnPlayerUpgradedTroops(troop, target, count);
+                }
+                catch (Exception ex)
+                {
+                    SuiteLogger.DebugLog($"Upgrade event dispatch failed: {ex.Message}");
+                }
             }
         }
 
