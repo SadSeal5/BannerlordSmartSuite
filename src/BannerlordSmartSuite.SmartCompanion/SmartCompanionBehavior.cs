@@ -6,15 +6,22 @@ using BannerlordSmartSuite.Core.Logging;
 using BannerlordSmartSuite.Core.Safe;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.CharacterDevelopment;
+using TaleWorlds.CampaignSystem.Encounters;
+using TaleWorlds.CampaignSystem.GameState;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Roster;
 using TaleWorlds.Core;
+using TaleWorlds.ScreenSystem;
 
 namespace BannerlordSmartSuite.SmartCompanion
 {
     public class SmartCompanionBehavior : CampaignBehaviorBase
     {
         private const int MaxAttributeLevel = 10;
+
+        // Post-battle loot and XP are committed after the mission ends and the encounter closes, so defer
+        // post-battle equipping/allocation until the player returns to the campaign map.
+        private bool _processAfterBattlePending;
 
         private static readonly EquipmentIndex[] ArmorSlots =
         {
@@ -31,6 +38,7 @@ namespace BannerlordSmartSuite.SmartCompanion
             CampaignEvents.DailyTickClanEvent.AddNonSerializedListener(this, OnDailyTickClan);
             CampaignEvents.HeroLevelledUp.AddNonSerializedListener(this, OnHeroLevelledUp);
             CampaignEvents.OnMissionEndedEvent.AddNonSerializedListener(this, OnMissionEnded);
+            CampaignEvents.TickEvent.AddNonSerializedListener(this, OnTick);
         }
 
         public override void SyncData(IDataStore dataStore)
@@ -66,6 +74,11 @@ namespace BannerlordSmartSuite.SmartCompanion
                 return;
             }
 
+            if (IsInventoryOrPartyScreenOpen())
+            {
+                return;
+            }
+
             Clan playerClan = CampaignSafe.PlayerClan;
             if (playerClan == null || !IsEligibleCompanion(hero) ||
                 (hero.Clan != playerClan && hero.CompanionOf != playerClan))
@@ -86,7 +99,54 @@ namespace BannerlordSmartSuite.SmartCompanion
 
         private void OnMissionEnded(IMission mission)
         {
+            Settings settings = Settings.Instance;
+            if (settings != null && settings.ModEnabled && settings.SmartCompanionEnabled &&
+                (settings.AutoAllocateCompanionPoints || settings.AutoEquipCompanions))
+            {
+                _processAfterBattlePending = true;
+            }
+        }
+
+        private void OnTick(float dt)
+        {
+            if (!_processAfterBattlePending)
+            {
+                return;
+            }
+
+            Settings settings = Settings.Instance;
+            if (settings == null || !settings.ModEnabled || !settings.SmartCompanionEnabled)
+            {
+                _processAfterBattlePending = false;
+                return;
+            }
+
+            if (IsInventoryOrPartyScreenOpen())
+            {
+                return;
+            }
+
+            MobileParty mainParty = MobileParty.MainParty;
+            if (mainParty == null)
+            {
+                _processAfterBattlePending = false;
+                return;
+            }
+
+            if (mainParty.MapEvent != null || PlayerEncounter.Current != null)
+            {
+                return;
+            }
+
+            _processAfterBattlePending = false;
             ProcessAllEligibleCompanions();
+        }
+
+        private static bool IsInventoryOrPartyScreenOpen()
+        {
+            return GameStateManager.Current?.ActiveState is PartyState ||
+                   GameStateManager.Current?.ActiveState is InventoryState ||
+                   (ScreenManager.TopScreen != null && ScreenManager.TopScreen.GetType().Name.Contains("Party"));
         }
 
         private static void ProcessAllEligibleCompanions()
@@ -102,8 +162,13 @@ namespace BannerlordSmartSuite.SmartCompanion
                 return;
             }
 
+            if (IsInventoryOrPartyScreenOpen())
+            {
+                return;
+            }
+
             Clan playerClan = CampaignSafe.PlayerClan;
-            if (playerClan?.Heroes == null || MobileParty.MainParty == null)
+            if (playerClan == null || MobileParty.MainParty == null)
             {
                 return;
             }
@@ -111,7 +176,31 @@ namespace BannerlordSmartSuite.SmartCompanion
             try
             {
                 HashSet<string> lockedIds = settings.AutoEquipCompanions ? CampaignSafe.GetLockedInventoryIds() : null;
-                var heroes = new List<Hero>(playerClan.Heroes);
+                var seen = new HashSet<Hero>();
+                var heroes = new List<Hero>();
+
+                if (playerClan.Heroes != null)
+                {
+                    foreach (Hero hero in playerClan.Heroes)
+                    {
+                        if (hero != null && seen.Add(hero))
+                        {
+                            heroes.Add(hero);
+                        }
+                    }
+                }
+
+                if (playerClan.Companions != null)
+                {
+                    foreach (Hero companion in playerClan.Companions)
+                    {
+                        if (companion != null && seen.Add(companion))
+                        {
+                            heroes.Add(companion);
+                        }
+                    }
+                }
+
                 foreach (Hero hero in heroes)
                 {
                     if (!IsEligibleCompanion(hero))
@@ -300,6 +389,25 @@ namespace BannerlordSmartSuite.SmartCompanion
                 details.Add(mountDetail);
             }
 
+            // Upgrade horse harness for already-mounted companions, matching the mount's family (horse vs camel).
+            ItemObject currentMount = equipment[EquipmentIndex.Horse].Item;
+            int? mountFamily = currentMount?.HorseComponent?.Monster?.FamilyType;
+            if (currentMount != null && mountFamily != null && TryEquipBestSlotUpgrade(
+                roster,
+                equipment,
+                EquipmentIndex.HorseHarness,
+                lockedIds,
+                ScoreArmorElement,
+                item => item.ItemType == ItemObject.ItemTypeEnum.HorseHarness &&
+                        item.HasArmorComponent &&
+                        item.ArmorComponent != null &&
+                        item.ArmorComponent.FamilyType == mountFamily,
+                out string harnessDetail))
+            {
+                upgradesCount++;
+                details.Add(harnessDetail);
+            }
+
             if (upgradesCount > 0)
             {
                 string summary = $"{hero.Name}: equipped {upgradesCount} upgrade(s)";
@@ -319,6 +427,11 @@ namespace BannerlordSmartSuite.SmartCompanion
         {
             detail = null;
             EquipmentElement current = equipment[slot];
+            if (current.IsQuestItem)
+            {
+                return false;
+            }
+
             float currentScore = scorer(current);
             float bestScore = currentScore;
             EquipmentElement bestCandidate = default;

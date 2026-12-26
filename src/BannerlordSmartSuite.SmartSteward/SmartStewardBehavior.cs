@@ -41,7 +41,12 @@ namespace BannerlordSmartSuite.SmartSteward
         private void OnAfterSettlementEntered(MobileParty party, Settlement settlement, Hero hero)
         {
             // Castles also carry a Town component but have no market or ransom broker, so only real towns qualify.
-            if (party == null || party != MobileParty.MainParty || settlement == null || !settlement.IsTown || settlement.Town == null || settlement.ItemRoster == null)
+            if (party == null || party != MobileParty.MainParty || !party.IsActive || party.MapEvent != null ||
+                settlement == null || !settlement.IsTown || settlement.Town == null || settlement.ItemRoster == null)
+                return;
+
+            Hero mainHero = CampaignSafe.MainHero ?? Hero.MainHero;
+            if (mainHero == null || mainHero.IsPrisoner)
                 return;
 
             // Sneaking into a hostile town (disguise) must not trade or sell prisoners.
@@ -79,7 +84,11 @@ namespace BannerlordSmartSuite.SmartSteward
 
         private void OnHourlyTickParty(MobileParty party)
         {
-            if (party == null || party != MobileParty.MainParty)
+            if (party == null || party != MobileParty.MainParty || !party.IsActive)
+                return;
+
+            Hero mainHero = CampaignSafe.MainHero ?? Hero.MainHero;
+            if (mainHero == null || mainHero.IsPrisoner)
                 return;
 
             // Like SmartTroop: never change the roster of a party that is in a battle or raid; the map event
@@ -103,7 +112,7 @@ namespace BannerlordSmartSuite.SmartSteward
 
         private static void MaintainFoodVariety(MobileParty party, Settlement settlement, Settings settings)
         {
-            Hero mainHero = Hero.MainHero;
+            Hero mainHero = CampaignSafe.MainHero ?? Hero.MainHero;
             if (mainHero == null || party.ItemRoster == null || party.MemberRoster == null)
                 return;
 
@@ -130,7 +139,9 @@ namespace BannerlordSmartSuite.SmartSteward
                 if (ownedFoodTypes.Contains(item))
                     continue;
 
-                int buyCount = StewardPlanner.ComputeAffordableUnits(1, entry.Element.Amount, entry.UnitPrice, mainHero.Gold, settings.StewardMinGoldReserve);
+                int availableStock = GetCurrentStackAmount(settlement.ItemRoster, entry.Element.EquipmentElement);
+                int liveUnitPrice = town.GetItemPrice(entry.Element.EquipmentElement, party, false);
+                int buyCount = StewardPlanner.ComputeAffordableUnits(1, availableStock, liveUnitPrice, mainHero.Gold, settings.StewardMinGoldReserve);
                 if (buyCount <= 0)
                     continue;
 
@@ -147,14 +158,16 @@ namespace BannerlordSmartSuite.SmartSteward
             int deficit = targetFoodUnits - party.ItemRoster.TotalFood;
             if (deficit > 0)
             {
-                // Re-collect after variety purchases so remaining settlement stock amounts are current.
+                // Re-collect after variety purchases so remaining settlement stock amounts and prices are current.
                 List<MarketItemEntry> remainingFood = CollectMarketItems(settlement.ItemRoster, party, town, isSelling: false, item => item.IsFood);
                 foreach (MarketItemEntry entry in remainingFood)
                 {
                     if (deficit <= 0)
                         break;
 
-                    int buyCount = StewardPlanner.ComputeAffordableUnits(deficit, entry.Element.Amount, entry.UnitPrice, mainHero.Gold, settings.StewardMinGoldReserve);
+                    int availableStock = GetCurrentStackAmount(settlement.ItemRoster, entry.Element.EquipmentElement);
+                    int liveUnitPrice = town.GetItemPrice(entry.Element.EquipmentElement, party, false);
+                    int buyCount = StewardPlanner.ComputeAffordableUnits(deficit, availableStock, liveUnitPrice, mainHero.Gold, settings.StewardMinGoldReserve);
                     if (buyCount <= 0)
                         continue;
 
@@ -175,7 +188,7 @@ namespace BannerlordSmartSuite.SmartSteward
 
         private static void AutoBuyWarHorsesForQuota(MobileParty party, Settlement settlement, Settings settings)
         {
-            Hero mainHero = Hero.MainHero;
+            Hero mainHero = CampaignSafe.MainHero ?? Hero.MainHero;
             if (mainHero == null || party.ItemRoster == null)
                 return;
 
@@ -208,7 +221,9 @@ namespace BannerlordSmartSuite.SmartSteward
                 if (deficit <= 0)
                     break;
 
-                int buyCount = StewardPlanner.ComputeAffordableUnits(deficit, entry.Element.Amount, entry.UnitPrice, mainHero.Gold, settings.StewardMinGoldReserve);
+                int availableStock = GetCurrentStackAmount(settlement.ItemRoster, entry.Element.EquipmentElement);
+                int liveUnitPrice = settlement.Town.GetItemPrice(entry.Element.EquipmentElement, party, false);
+                int buyCount = StewardPlanner.ComputeAffordableUnits(deficit, availableStock, liveUnitPrice, mainHero.Gold, settings.StewardMinGoldReserve);
                 if (buyCount <= 0)
                     continue;
 
@@ -231,6 +246,7 @@ namespace BannerlordSmartSuite.SmartSteward
             if (party.ItemRoster == null)
                 return;
 
+            Hero mainHero = CampaignSafe.MainHero ?? Hero.MainHero;
             Town town = settlement.Town;
             HashSet<string> lockedIds = CampaignSafe.GetLockedInventoryIds();
             var sellCandidates = new List<MarketItemEntry>();
@@ -270,13 +286,16 @@ namespace BannerlordSmartSuite.SmartSteward
 
             foreach (MarketItemEntry entry in sellCandidates)
             {
-                int sellCount = StewardPlanner.ComputeSellableUnits(entry.Element.Amount, entry.UnitPrice, town.Gold);
+                int availableCount = GetCurrentStackAmount(party.ItemRoster, entry.Element.EquipmentElement);
+                int liveUnitPrice = town.GetItemPrice(entry.Element.EquipmentElement, party, true);
+                int sellCount = StewardPlanner.ComputeSellableUnits(availableCount, liveUnitPrice, town.Gold);
                 if (sellCount <= 0)
                     continue;
 
+                int goldBefore = mainHero != null ? mainHero.Gold : 0;
                 SellItemsAction.Apply(party.Party, settlement.Party, entry.Element, sellCount, settlement);
                 totalSold += sellCount;
-                totalGold += sellCount * entry.UnitPrice;
+                totalGold += mainHero != null ? Math.Max(0, mainHero.Gold - goldBefore) : sellCount * liveUnitPrice;
             }
 
             if (totalSold > 0)
@@ -358,11 +377,12 @@ namespace BannerlordSmartSuite.SmartSteward
                 if (toRecruit <= 0)
                     continue;
 
-                int conformityCost = model.GetConformityNeededToRecruitPrisoner(character);
+                int conformityCost = Math.Max(0, model.GetConformityNeededToRecruitPrisoner(character));
+                int totalConformityCost = (int)Math.Min(Math.Max(0, element.Xp), (long)toRecruit * conformityCost);
                 int healthyCount = Math.Max(0, element.Number - element.WoundedNumber);
                 int woundedToMove = Math.Max(0, toRecruit - healthyCount);
 
-                party.PrisonRoster.AddToCounts(character, -toRecruit, false, -woundedToMove, -(toRecruit * conformityCost));
+                party.PrisonRoster.AddToCounts(character, -toRecruit, false, -woundedToMove, -totalConformityCost);
                 party.MemberRoster.AddToCounts(character, toRecruit, false, woundedToMove);
 
                 // Apply the same morale consequence vanilla applies when recruiting prisoners via the party screen.
@@ -394,6 +414,15 @@ namespace BannerlordSmartSuite.SmartSteward
             }
         }
 
+        private static int GetCurrentStackAmount(ItemRoster roster, EquipmentElement element)
+        {
+            if (roster == null || element.IsEmpty)
+                return 0;
+
+            int index = roster.FindIndexOfElement(element);
+            return index >= 0 ? roster.GetElementNumber(index) : 0;
+        }
+
         private static List<MarketItemEntry> CollectMarketItems(
             ItemRoster roster,
             MobileParty party,
@@ -406,7 +435,7 @@ namespace BannerlordSmartSuite.SmartSteward
             {
                 ItemRosterElement element = roster.GetElementCopyAtIndex(i);
                 ItemObject item = element.EquipmentElement.Item;
-                if (item == null || element.Amount <= 0 || !predicate(item))
+                if (item == null || element.Amount <= 0 || element.EquipmentElement.IsQuestItem || !predicate(item))
                     continue;
 
                 int unitPrice = town.GetItemPrice(element.EquipmentElement, party, isSelling);

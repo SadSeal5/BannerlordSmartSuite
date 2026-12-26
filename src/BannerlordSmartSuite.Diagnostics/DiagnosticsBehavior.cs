@@ -33,9 +33,9 @@ namespace BannerlordSmartSuite.Diagnostics
                 return;
             }
 
-            if (!Input.IsKeyDown(InputKey.LeftControl)
-                || !Input.IsKeyDown(InputKey.LeftShift)
-                || !Input.IsKeyPressed(InputKey.D))
+            bool ctrlDown = Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl);
+            bool shiftDown = Input.IsKeyDown(InputKey.LeftShift) || Input.IsKeyDown(InputKey.RightShift);
+            if (!ctrlDown || !shiftDown || !Input.IsKeyPressed(InputKey.D))
             {
                 return;
             }

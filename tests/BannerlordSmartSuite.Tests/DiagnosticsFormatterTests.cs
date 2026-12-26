@@ -41,5 +41,24 @@ namespace BannerlordSmartSuite.Tests
             Assert.Contains("[14:15:00] [Genel] Started session", tr);
             Assert.Contains("[14:30:05] [SmartSteward] Bought 12 food", tr);
         }
+
+        [Fact]
+        public void FormatReport_SameTimestampEntriesReturnedNewestFirst_PreservesRecordingOrderViaSequence()
+        {
+            DateTime sameTime = new DateTime(2026, 1, 1, 14, 30, 5);
+            var newestFirst = new[]
+            {
+                new DiagnosticEntry(sameTime, "SmartSteward", "Bought horses", string.Empty, sequence: 3),
+                new DiagnosticEntry(sameTime, "SmartSteward", "Bought food", string.Empty, sequence: 2),
+                new DiagnosticEntry(sameTime, "SmartSteward", "Sold loot", string.Empty, sequence: 1)
+            };
+
+            string report = DiagnosticsFormatter.FormatReport(newestFirst, turkish: false);
+
+            int soldIdx = report.IndexOf("Sold loot", StringComparison.Ordinal);
+            int foodIdx = report.IndexOf("Bought food", StringComparison.Ordinal);
+            int horsesIdx = report.IndexOf("Bought horses", StringComparison.Ordinal);
+            Assert.True(soldIdx >= 0 && foodIdx > soldIdx && horsesIdx > foodIdx);
+        }
     }
 }

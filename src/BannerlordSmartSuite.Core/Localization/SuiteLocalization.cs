@@ -49,24 +49,33 @@ namespace BannerlordSmartSuite.Core.Localization
             }
         }
 
+        private static PropertyInfo _cachedLanguageProperty;
+        private static bool _languagePropertyResolved;
+
         private static string ReadBannerlordConfigLanguage()
         {
-            foreach (string typeName in BannerlordConfigTypeNames)
+            if (!_languagePropertyResolved)
             {
-                Type configType = Type.GetType(typeName, throwOnError: false);
-                if (configType == null)
+                foreach (string typeName in BannerlordConfigTypeNames)
                 {
-                    continue;
+                    Type configType = Type.GetType(typeName, throwOnError: false);
+                    if (configType == null)
+                    {
+                        continue;
+                    }
+
+                    PropertyInfo prop = configType.GetProperty("Language", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                    if (prop != null)
+                    {
+                        _cachedLanguageProperty = prop;
+                        break;
+                    }
                 }
 
-                PropertyInfo prop = configType.GetProperty("Language", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-                if (prop != null)
-                {
-                    return prop.GetValue(null) as string;
-                }
+                _languagePropertyResolved = true;
             }
 
-            return null;
+            return _cachedLanguageProperty?.GetValue(null) as string;
         }
     }
 }

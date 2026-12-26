@@ -163,14 +163,31 @@ namespace BannerlordSmartSuite.SmartGovernor
                 return;
             }
 
+            Hero mainHero = CampaignSafe.MainHero;
             int nRoles = targetRoles.Count;
             int nHeroes = eligibleHeroes.Count;
             float[,] scores = new float[nRoles, nHeroes];
+            float[] leaderScores = new float[nRoles];
 
             for (int r = 0; r < nRoles; r++)
             {
                 PartyRole role = targetRoles[r];
                 GetRoleSkillAndAttribute(role, out ClanPartyRoleKind roleKind, out SkillObject skill, out CharacterAttribute attribute);
+                Hero currentHolder = mainParty.GetRoleHolder(role);
+
+                // In vanilla, an unassigned party role automatically uses the party leader (MainHero).
+                // Only assign a companion if they strictly beat the leader's effective score.
+                float leaderBaseline = -1f;
+                if (mainHero != null)
+                {
+                    int leaderSkill = skill != null ? mainHero.GetSkillValue(skill) : 0;
+                    int leaderAttr = attribute != null ? mainHero.GetAttributeValue(attribute) : 0;
+                    int leaderPerks = CountMatchingPartyRolePerks(mainHero, role);
+                    bool leaderIsEffectiveHolder = currentHolder == null || currentHolder == mainHero;
+                    var leaderInput = new PartyRoleCandidateInput(roleKind, leaderSkill, leaderAttr, leaderPerks, leaderIsEffectiveHolder);
+                    leaderBaseline = GovernorScoring.ScorePartyRole(in leaderInput);
+                }
+                leaderScores[r] = leaderBaseline;
 
                 for (int h = 0; h < nHeroes; h++)
                 {
@@ -179,9 +196,12 @@ namespace BannerlordSmartSuite.SmartGovernor
                     int attrLevel = attribute != null ? hero.GetAttributeValue(attribute) : 0;
                     int perkCount = CountMatchingPartyRolePerks(hero, role);
 
-                    bool isIncumbent = mainParty.GetRoleHolder(role) == hero;
+                    bool isIncumbent = currentHolder == hero;
                     var input = new PartyRoleCandidateInput(roleKind, skillLevel, attrLevel, perkCount, isIncumbent);
-                    scores[r, h] = GovernorScoring.ScorePartyRole(in input);
+                    float candidateScore = GovernorScoring.ScorePartyRole(in input);
+                    scores[r, h] = (mainHero == null || GovernorScoring.ShouldAssignCompanionOverLeader(candidateScore, leaderBaseline))
+                        ? candidateScore
+                        : -1f;
                 }
             }
 
@@ -214,13 +234,23 @@ namespace BannerlordSmartSuite.SmartGovernor
 
             for (int r = 0; r < nRoles; r++)
             {
+                PartyRole role = targetRoles[r];
                 int heroIdx = assignment[r];
                 if (heroIdx < 0 || heroIdx >= nHeroes)
                 {
+                    // No companion outperformed MainHero for this role: clear any inferior companion so MainHero covers it.
+                    Hero existingHolder = mainParty.GetRoleHolder(role);
+                    if (!respectManual && mainHero != null && existingHolder != null && existingHolder != mainHero)
+                    {
+                        mainParty.RemovePartyRoleOfHero(existingHolder, role);
+                        SuiteDiagnostics.Record(
+                            "SmartGovernor",
+                            $"Cleared {existingHolder.Name} from {role} (leader {mainHero.Name} is stronger)",
+                            $"Leader score: {leaderScores[r]:F1}");
+                    }
                     continue;
                 }
 
-                PartyRole role = targetRoles[r];
                 Hero assignedHero = eligibleHeroes[heroIdx];
                 if (mainParty.GetRoleHolder(role) == assignedHero)
                 {
@@ -251,10 +281,12 @@ namespace BannerlordSmartSuite.SmartGovernor
                 }
 
                 Hero currentGovernor = settlement.Town.Governor;
+                bool isUnderSiege = settlement.IsUnderSiege || settlement.SiegeEvent != null;
                 if (!GovernorScoring.ShouldEvaluateTownGovernor(
                         respectManual,
                         hasGovernor: currentGovernor != null,
-                        governorIsActive: currentGovernor != null && currentGovernor.IsActive))
+                        governorIsActive: currentGovernor != null && currentGovernor.IsActive,
+                        isUnderSiege: isUnderSiege))
                 {
                     continue;
                 }
@@ -539,7 +571,7 @@ namespace BannerlordSmartSuite.SmartGovernor
                     desc += " " + perk.SecondaryDescription.ToString();
                 }
 
-                string lower = desc.ToLowerInvariant();
+                string lower = GovernorScoring.NormalizeForKeywordMatch(desc);
                 bool matchedAny = false;
 
                 if (ContainsAny(lower, "loyalty", "sadakat"))

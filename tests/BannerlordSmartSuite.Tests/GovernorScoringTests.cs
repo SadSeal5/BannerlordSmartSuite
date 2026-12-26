@@ -125,5 +125,38 @@ namespace BannerlordSmartSuite.Tests
             Assert.True(GovernorScoring.ScorePartyRole(in surgeon) > GovernorScoring.ScorePartyRole(in scout));
             Assert.True(GovernorScoring.ScorePartyRole(in scout) > GovernorScoring.ScorePartyRole(in engineer));
         }
+
+        [Theory]
+        [InlineData(false, false, false, true, false)] // under siege with no governor
+        [InlineData(false, true, true, true, false)]   // under siege with active governor
+        [InlineData(true, true, true, true, false)]    // under siege with manual governor
+        public void ShouldEvaluateTownGovernor_SkipsTownsUnderSiege(
+            bool respectManual,
+            bool hasGovernor,
+            bool governorIsActive,
+            bool isUnderSiege,
+            bool expected)
+        {
+            Assert.Equal(
+                expected,
+                GovernorScoring.ShouldEvaluateTownGovernor(respectManual, hasGovernor, governorIsActive, isUnderSiege));
+        }
+
+        [Fact]
+        public void ShouldAssignCompanionOverLeader_RequiresStrictlyHigherScoreThanLeader()
+        {
+            Assert.False(GovernorScoring.ShouldAssignCompanionOverLeader(companionScore: 50f, leaderScore: 150f));
+            Assert.False(GovernorScoring.ShouldAssignCompanionOverLeader(companionScore: 100f, leaderScore: 100f));
+            Assert.True(GovernorScoring.ShouldAssignCompanionOverLeader(companionScore: 120f, leaderScore: 100f));
+        }
+
+        [Fact]
+        public void NormalizeForKeywordMatch_ConvertsTurkishDottedCapitalI()
+        {
+            string normalized = GovernorScoring.NormalizeForKeywordMatch("İnşaat hızına +10% bonus");
+
+            Assert.Contains("inşaat", normalized);
+            Assert.Equal(string.Empty, GovernorScoring.NormalizeForKeywordMatch(null));
+        }
     }
 }

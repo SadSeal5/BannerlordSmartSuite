@@ -39,6 +39,7 @@ namespace BannerlordSmartSuite.Core.Plugins
 
                 SuiteLogger.Log($"[PluginManager] Searching for plugins in {binDir}...");
                 string[] dllFiles = Directory.GetFiles(binDir, "BannerlordSmartSuite.*.dll");
+                Array.Sort(dllFiles, StringComparer.OrdinalIgnoreCase);
 
                 foreach (string dllPath in dllFiles)
                 {

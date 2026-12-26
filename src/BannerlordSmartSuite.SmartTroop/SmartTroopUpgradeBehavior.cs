@@ -1,4 +1,4 @@
-﻿using BannerlordSmartSuite.Core.Config;
+using BannerlordSmartSuite.Core.Config;
 using BannerlordSmartSuite.Core.Localization;
 using BannerlordSmartSuite.Core.Logging;
 using BannerlordSmartSuite.Core.Safe;
@@ -112,9 +112,9 @@ namespace BannerlordSmartSuite.SmartTroop
 
             TryRunPendingBattleUpgrade();
 
-            if (Input.IsKeyDown(InputKey.LeftControl) &&
-                Input.IsKeyDown(InputKey.LeftShift) &&
-                Input.IsKeyPressed(InputKey.U))
+            bool ctrlDown = Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl);
+            bool shiftDown = Input.IsKeyDown(InputKey.LeftShift) || Input.IsKeyDown(InputKey.RightShift);
+            if (ctrlDown && shiftDown && Input.IsKeyPressed(InputKey.U))
             {
                 int upgraded = TroopUpgradeManager.RunUpgrade(showSummary: false);
                 SuiteLogger.DebugLog($"Manual upgrade hotkey triggered: {upgraded} troop(s) upgraded.");

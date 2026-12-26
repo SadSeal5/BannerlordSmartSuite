@@ -6,17 +6,24 @@ namespace BannerlordSmartSuite.Core.Diagnostics
     public readonly struct DiagnosticEntry
     {
         public DiagnosticEntry(DateTime timestamp, string module, string summary, string detail)
+            : this(timestamp, module, summary, detail, 0)
+        {
+        }
+
+        public DiagnosticEntry(DateTime timestamp, string module, string summary, string detail, long sequence)
         {
             Timestamp = timestamp;
             Module = module ?? string.Empty;
             Summary = summary ?? string.Empty;
             Detail = detail ?? string.Empty;
+            Sequence = sequence;
         }
 
         public DateTime Timestamp { get; }
         public string Module { get; }
         public string Summary { get; }
         public string Detail { get; }
+        public long Sequence { get; }
     }
 
     public static class SuiteDiagnostics
@@ -24,6 +31,7 @@ namespace BannerlordSmartSuite.Core.Diagnostics
         private const int MaxEntries = 100;
         private static readonly object Sync = new object();
         private static readonly List<DiagnosticEntry> Entries = new List<DiagnosticEntry>();
+        private static long _nextSequence;
 
         public static Func<bool> IsEnabledProvider { get; set; }
 
@@ -34,9 +42,10 @@ namespace BannerlordSmartSuite.Core.Diagnostics
                 return;
             }
 
-            var entry = new DiagnosticEntry(DateTime.Now, module, summary, detail);
             lock (Sync)
             {
+                long seq = ++_nextSequence;
+                var entry = new DiagnosticEntry(DateTime.Now, module, summary, detail, seq);
                 while (Entries.Count >= MaxEntries)
                 {
                     Entries.RemoveAt(0);

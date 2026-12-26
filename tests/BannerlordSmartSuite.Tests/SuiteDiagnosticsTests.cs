@@ -99,5 +99,20 @@ namespace BannerlordSmartSuite.Tests
             Assert.Single(recent);
             Assert.Equal("SmartCompanion", recent[0].Module);
         }
+
+        [Fact]
+        public void Record_AssignsStrictlyIncreasingSequenceNumbers()
+        {
+            SuiteDiagnostics.Record("SmartSteward", "First");
+            SuiteDiagnostics.Record("SmartSteward", "Second");
+            SuiteDiagnostics.Record("SmartSteward", "Third");
+
+            IReadOnlyList<DiagnosticEntry> recent = SuiteDiagnostics.GetRecent();
+
+            Assert.Equal(3, recent.Count);
+            // GetRecent returns newest-first, so sequences descend in the returned list.
+            Assert.True(recent[0].Sequence > recent[1].Sequence);
+            Assert.True(recent[1].Sequence > recent[2].Sequence);
+        }
     }
 }

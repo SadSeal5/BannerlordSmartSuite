@@ -24,7 +24,7 @@ namespace BannerlordSmartSuite.Diagnostics
                 : $"Recent {entries.Count} diagnostic entries:");
             sb.AppendLine();
 
-            foreach (DiagnosticEntry entry in entries.OrderBy(e => e.Timestamp))
+            foreach (DiagnosticEntry entry in entries.OrderBy(e => e.Timestamp).ThenBy(e => e.Sequence))
             {
                 string time = entry.Timestamp.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
                 string module = string.IsNullOrWhiteSpace(entry.Module)

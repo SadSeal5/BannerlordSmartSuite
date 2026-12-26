@@ -1,4 +1,6 @@
-﻿using BannerlordSmartSuite.Core.Config;
+using BannerlordSmartSuite.Core.Config;
+using BannerlordSmartSuite.Core.Diagnostics;
+using BannerlordSmartSuite.Core.Localization;
 using BannerlordSmartSuite.Core.Safe;
 using BannerlordSmartSuite.Core.Logging;
 using System;
@@ -7,6 +9,7 @@ using HarmonyLib;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.CharacterDevelopment;
 using TaleWorlds.CampaignSystem.ViewModelCollection.CharacterDeveloper;
+using TaleWorlds.Library;
 
 namespace BannerlordSmartSuite.AutoDualPerks
 {
@@ -88,13 +91,18 @@ namespace BannerlordSmartSuite.AutoDualPerks
                 }
             }
 
-            if (hero == null && !_loggedResolveFailure)
+            if (hero == null)
             {
-                // Game internals changed: keep the previous behaviour (unlock for everyone) rather than disabling the feature.
-                _loggedResolveFailure = true;
-                SuiteLogger.Warn("[AutoDualPerks] Perk screen hero lookup failed; dual perk selection is unlocked for all heroes.");
+                if (!_loggedResolveFailure)
+                {
+                    // Game internals changed: keep the previous behaviour (unlock for everyone) rather than disabling the feature.
+                    _loggedResolveFailure = true;
+                    SuiteLogger.Warn("[AutoDualPerks] Perk screen hero lookup failed; dual perk selection is unlocked for all heroes.");
+                }
+                return null;
             }
 
+            HeroCache.Remove(perkVM);
             HeroCache.Add(perkVM, new HeroRef { Hero = hero });
             return hero;
         }
@@ -105,6 +113,22 @@ namespace BannerlordSmartSuite.AutoDualPerks
     {
         [ThreadStatic]
         private static bool _isGrantingAlternative;
+
+        [ThreadStatic]
+        private static int _batchGrantDepth;
+
+        internal static void BeginBatchGrant()
+        {
+            _batchGrantDepth++;
+        }
+
+        internal static void EndBatchGrant()
+        {
+            if (_batchGrantDepth > 0)
+            {
+                _batchGrantDepth--;
+            }
+        }
 
         [HarmonyPostfix]
         public static void Postfix(HeroDeveloper __instance, PerkObject perk)
@@ -129,14 +153,33 @@ namespace BannerlordSmartSuite.AutoDualPerks
 
                 if (DualPerkEligibility.ShouldApply(hero) && !hero.GetPerkValue(perk.AlternativePerk))
                 {
+                    PerkObject altPerk = perk.AlternativePerk;
                     try
                     {
                         _isGrantingAlternative = true;
-                        __instance.AddPerk(perk.AlternativePerk);
+                        __instance.AddPerk(altPerk);
                     }
                     finally
                     {
                         _isGrantingAlternative = false;
+                    }
+
+                    if (_batchGrantDepth == 0 && (CampaignSafe.IsPlayer(hero) || CampaignSafe.IsCompanionOrClan(hero)))
+                    {
+                        SuiteDiagnostics.Record(
+                            "AutoDualPerks",
+                            $"Granted dual perk {altPerk.Name} to {hero.Name}",
+                            $"Paired with: {perk.Name}");
+
+                        if (Settings.Instance.PerkNotificationsEnabled)
+                        {
+                            string message = SuiteLocalization.Select(
+                                $"[Auto Dual Perks] Granted counterpart perk '{altPerk.Name}' to {hero.Name}.",
+                                $"[Auto Dual Perks] {hero.Name} için eş beceri avantajı '{altPerk.Name}' açıldı.");
+                            InformationManager.DisplayMessage(new InformationMessage(
+                                message,
+                                Color.FromUint(0x40E0D0FF)));
+                        }
                     }
                 }
             }

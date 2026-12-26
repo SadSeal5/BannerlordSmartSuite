@@ -1,4 +1,4 @@
-﻿using BannerlordSmartSuite.Core.Config;
+using BannerlordSmartSuite.Core.Config;
 using BannerlordSmartSuite.Core.Diagnostics;
 using BannerlordSmartSuite.Core.Localization;
 using BannerlordSmartSuite.Core.Logging;
@@ -51,12 +51,15 @@ namespace BannerlordSmartSuite.AutoSettlement
                     break;
             }
 
+            if (town.Buildings == null || town.BuildingsInProgress == null)
+                return;
+
             try
             {
                 while (town.BuildingsInProgress.Count < Settings.Instance.MaxBuildingQueueDepth)
                 {
                     var candidates = town.Buildings
-                        .Where(b => !b.BuildingType.IsDailyProject && b.CurrentLevel < BuildingType.MaxLevel && !town.BuildingsInProgress.Contains(b))
+                        .Where(b => b?.BuildingType != null && !b.BuildingType.IsDailyProject && b.CurrentLevel < BuildingType.MaxLevel && !town.BuildingsInProgress.Contains(b))
                         .ToList();
 
                     if (candidates.Count == 0)
@@ -287,9 +290,12 @@ namespace BannerlordSmartSuite.AutoSettlement
                 return;
 
             // The minimum applies to the gold left after the deposit, so a boost never takes the player below it.
-            if (mainHero.Gold - fundAmount >= Settings.Instance.AutoBoostMinPlayerGold &&
+            // Vanilla consumes up to 500 reserve gold per day; top up only when less than a day remains so we do not
+            // immediately double-deposit on the day after boosting.
+            int refillThreshold = Math.Min(500, fundAmount);
+            if ((long)mainHero.Gold - fundAmount >= Settings.Instance.AutoBoostMinPlayerGold &&
                 mainHero.Gold >= fundAmount &&
-                town.BoostBuildingProcess < fundAmount)
+                town.BoostBuildingProcess < refillThreshold)
             {
                 // Our own notification replaces the vanilla gold message when settlement notifications are on.
                 GiveGoldAction.ApplyBetweenCharacters(mainHero, null, fundAmount, Settings.Instance.SettlementNotificationsEnabled);

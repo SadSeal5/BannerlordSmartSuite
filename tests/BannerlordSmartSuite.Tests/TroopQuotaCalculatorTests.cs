@@ -173,5 +173,68 @@ namespace BannerlordSmartSuite.Tests
 
             Assert.Empty(deficits);
         }
+
+        [Fact]
+        public void ComputeBranchUpgradeCount_BranchingWithOtherNeededRole_CapsToSelectedDeficit()
+        {
+            int count = TroopQuotaCalculator.ComputeBranchUpgradeCount(
+                affordableCount: 40,
+                eligibleTargetCount: 2,
+                sourceRole: TroopRole.ShockInfantry,
+                selectedTargetRole: TroopRole.ShieldInfantry,
+                selectedTargetRoleDeficit: 20,
+                hasOtherNeededRoleBranch: true);
+
+            Assert.Equal(20, count);
+        }
+
+        [Fact]
+        public void ComputeBranchUpgradeCount_SingleBranchOrNoOtherNeededRoleOrSameRole_UpgradesFullBatch()
+        {
+            // Only one eligible branch
+            Assert.Equal(40, TroopQuotaCalculator.ComputeBranchUpgradeCount(
+                affordableCount: 40,
+                eligibleTargetCount: 1,
+                sourceRole: TroopRole.ShockInfantry,
+                selectedTargetRole: TroopRole.ShieldInfantry,
+                selectedTargetRoleDeficit: 10,
+                hasOtherNeededRoleBranch: true));
+
+            // No other needed role branch
+            Assert.Equal(40, TroopQuotaCalculator.ComputeBranchUpgradeCount(
+                affordableCount: 40,
+                eligibleTargetCount: 2,
+                sourceRole: TroopRole.ShockInfantry,
+                selectedTargetRole: TroopRole.ShieldInfantry,
+                selectedTargetRoleDeficit: 10,
+                hasOtherNeededRoleBranch: false));
+
+            // Target role equals source role (upgrading does not change role deficit)
+            Assert.Equal(40, TroopQuotaCalculator.ComputeBranchUpgradeCount(
+                affordableCount: 40,
+                eligibleTargetCount: 2,
+                sourceRole: TroopRole.ShieldInfantry,
+                selectedTargetRole: TroopRole.ShieldInfantry,
+                selectedTargetRoleDeficit: 10,
+                hasOtherNeededRoleBranch: true));
+
+            // Already at/above quota (deficit <= 0)
+            Assert.Equal(40, TroopQuotaCalculator.ComputeBranchUpgradeCount(
+                affordableCount: 40,
+                eligibleTargetCount: 2,
+                sourceRole: TroopRole.ShockInfantry,
+                selectedTargetRole: TroopRole.ShieldInfantry,
+                selectedTargetRoleDeficit: 0,
+                hasOtherNeededRoleBranch: true));
+
+            // Non-positive affordable count
+            Assert.Equal(0, TroopQuotaCalculator.ComputeBranchUpgradeCount(
+                affordableCount: 0,
+                eligibleTargetCount: 2,
+                sourceRole: TroopRole.ShockInfantry,
+                selectedTargetRole: TroopRole.ShieldInfantry,
+                selectedTargetRoleDeficit: 10,
+                hasOtherNeededRoleBranch: true));
+        }
     }
 }

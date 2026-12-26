@@ -1,4 +1,4 @@
-﻿using BannerlordSmartSuite.Core.Config;
+using BannerlordSmartSuite.Core.Config;
 using BannerlordSmartSuite.Core.Logging;
 using BannerlordSmartSuite.Core.Safe;
 using System;
@@ -61,12 +61,21 @@ namespace BannerlordSmartSuite.AutoSettlement
             if (town == null || playerClan == null || town.OwnerClan != playerClan)
                 return;
 
+            string settlementId = town.Settlement?.StringId;
             if (!Settings.Instance.ModEnabled || !Settings.Instance.AutoSettlementBuilderEnabled)
+            {
+                if (_pauseStore.HasPaused(settlementId))
+                {
+                    SettlementNeedEvaluator.RestorePausedQueue(town, _pauseStore);
+                }
+
                 return;
+            }
 
             try
             {
                 SettlementNeedEvaluator.EvaluateAndEnqueue(town, _pauseStore);
+                DailyProjectEvaluator.EvaluateDailyProject(town, _pauseStore.HasPaused(settlementId));
             }
             catch (Exception ex)
             {

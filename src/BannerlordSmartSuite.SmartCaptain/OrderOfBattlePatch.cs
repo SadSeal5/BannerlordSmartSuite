@@ -1,4 +1,4 @@
-﻿using BannerlordSmartSuite.Core.Config;
+using BannerlordSmartSuite.Core.Config;
 using BannerlordSmartSuite.Core.Diagnostics;
 using BannerlordSmartSuite.Core.Localization;
 using BannerlordSmartSuite.Core.Logging;
@@ -6,6 +6,7 @@ using HarmonyLib;
 using System;
 using System.Collections.Generic;
 using TaleWorlds.Library;
+using TaleWorlds.MountAndBlade;
 using TaleWorlds.MountAndBlade.ViewModelCollection.OrderOfBattle;
 
 namespace BannerlordSmartSuite.SmartCaptain
@@ -21,6 +22,9 @@ namespace BannerlordSmartSuite.SmartCaptain
             try
             {
                 if (!Settings.Instance.ModEnabled || !Settings.Instance.SmartCaptainEnabled || !Settings.Instance.AutoAssignOnDeployment)
+                    return;
+
+                if (SmartCaptainMissionBehavior.IsExcludedMission(Mission.Current))
                     return;
 
                 if (Settings.Instance.RequirePlayerGeneral && !__instance.IsPlayerGeneral)
@@ -135,6 +139,13 @@ namespace BannerlordSmartSuite.SmartCaptain
 
             try
             {
+                if (formationItem.Captain == heroItem &&
+                    heroItem.IsLeadingAFormation &&
+                    heroItem.CurrentAssignedFormationItem == formationItem)
+                {
+                    return;
+                }
+
                 if (heroItem.IsLeadingAFormation && heroItem.CurrentAssignedFormationItem != null && heroItem.CurrentAssignedFormationItem != formationItem)
                 {
                     heroItem.CurrentAssignedFormationItem.UnassignCaptain();
@@ -230,9 +241,13 @@ namespace BannerlordSmartSuite.SmartCaptain
                 if (!Settings.Instance.ModEnabled || !Settings.Instance.SmartCaptainEnabled || !Settings.Instance.AutoAssignOnDeployment)
                     return;
 
+                if (SmartCaptainMissionBehavior.IsExcludedMission(Mission.Current))
+                    return;
+
                 if (Settings.Instance.RequirePlayerGeneral && !__instance.IsPlayerGeneral)
                     return;
 
+                OrderOfBattlePatch.OrderOfBattleRanThisMission = true;
                 OrderOfBattlePatch.RunSmartCaptainAutoAssign(__instance);
             }
             catch (Exception ex)

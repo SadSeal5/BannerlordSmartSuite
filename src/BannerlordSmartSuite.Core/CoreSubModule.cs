@@ -77,6 +77,7 @@ namespace BannerlordSmartSuite.Core
             try
             {
                 PluginManager.Instance.OnSubModuleUnloaded();
+                _harmony?.UnpatchAll(HarmonyId);
             }
             catch (Exception ex)
             {

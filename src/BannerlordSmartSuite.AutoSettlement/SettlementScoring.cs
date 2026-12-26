@@ -83,7 +83,8 @@ namespace BannerlordSmartSuite.AutoSettlement
                 {
                     score += 1000f * (input.LoyaltyCriticalThreshold - input.Loyalty + 5f);
                 }
-                if (input.LoyaltyChange < 0f && input.Loyalty < 50f)
+                float decliningLoyaltyCeiling = System.Math.Max(50f, input.LoyaltyCriticalThreshold + 10f);
+                if (input.LoyaltyChange < 0f && input.Loyalty < decliningLoyaltyCeiling)
                 {
                     score += 400f;
                 }
@@ -108,7 +109,7 @@ namespace BannerlordSmartSuite.AutoSettlement
                 score += 300f * (input.SecurityCriticalThreshold - input.Security + 5f);
             }
 
-            if (input.Loyalty >= 40f && input.FoodChange >= 0f && input.HasConstructionEffect)
+            if (input.Loyalty >= input.LoyaltyCriticalThreshold && input.FoodChange >= 0f && input.HasConstructionEffect)
             {
                 score += 250f;
             }

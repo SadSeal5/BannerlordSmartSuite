@@ -201,5 +201,41 @@ namespace BannerlordSmartSuite.Tests
             Assert.True(warScore > peaceScore);
             Assert.True(level0WarScore > warScore);
         }
+
+        [Fact]
+        public void CalculateScore_CustomLoyaltyCriticalThreshold_ControlsConstructionAndDecliningBonuses()
+        {
+            var constructionBelowCustomThreshold = new SettlementScoreInput(
+                loyalty: 50f,
+                loyaltyCriticalThreshold: 60f,
+                foodChange: 2f,
+                hasConstructionEffect: true);
+
+            var constructionAtCustomThreshold = new SettlementScoreInput(
+                loyalty: 60f,
+                loyaltyCriticalThreshold: 60f,
+                foodChange: 2f,
+                hasConstructionEffect: true);
+
+            Assert.True(
+                SettlementScoring.CalculateScore(in constructionAtCustomThreshold) >
+                SettlementScoring.CalculateScore(in constructionBelowCustomThreshold));
+
+            var decliningNearHighThreshold = new SettlementScoreInput(
+                loyalty: 65f,
+                loyaltyChange: -1f,
+                loyaltyCriticalThreshold: 60f,
+                hasLoyaltyEffect: true);
+
+            var stableNearHighThreshold = new SettlementScoreInput(
+                loyalty: 65f,
+                loyaltyChange: 1f,
+                loyaltyCriticalThreshold: 60f,
+                hasLoyaltyEffect: true);
+
+            Assert.True(
+                SettlementScoring.CalculateScore(in decliningNearHighThreshold) >
+                SettlementScoring.CalculateScore(in stableNearHighThreshold));
+        }
     }
 }

@@ -30,9 +30,9 @@ A single-module quality-of-life suite for **Mount & Blade II: Bannerlord**, conf
 - Optional `AutoBoostConstructionFund` automatically deposits gold into settlement construction reserves when player gold exceeds the configured minimum.
 
 ### 3. Smart Troop Upgrade
-- Configurable target army ratios across Shield Infantry, Shock Infantry, Ranged, Melee Cavalry, and Horse Archers, with optional automatic normalization to 100% (`NormalizeRoleQuotas`).
+- Configurable target army ratios across Shield Infantry, Shock Infantry, Ranged, Melee Cavalry, and Horse Archers, with optional automatic normalization to 100% (`NormalizeRoleQuotas`), splitting branching troop stacks across needed role quotas instead of upgrading an entire stack into one branch.
 - Upgrade tree lookahead (`EnableTreeLookahead`) evaluates downstream troop branches so recruits advance toward needed roles.
-- Enforces gold and mount reserve buffers, cheapest-horse-first consumption, max troop tier cap, locked troop protection, noble prioritization, and per-role culture priorities. Auto-upgrades give the party leader the same Leadership XP and fire the same upgrade event as upgrading in the party screen.
+- Enforces gold and mount reserve buffers, cheapest-horse-first consumption, max troop tier cap, locked troop/inventory protection, noble prioritization, and per-role culture priorities. Auto-upgrades give the party leader the same Leadership XP and fire the same upgrade event as upgrading in the party screen.
 - Supports clan member parties (funded from either `Clan Party Budget` or `Player Gold` via `ClanPartyGoldSource`) and player-owned garrisons.
 - Manual hotkey: `Ctrl + Shift + U` triggers an immediate upgrade pass.
 
@@ -42,8 +42,8 @@ A single-module quality-of-life suite for **Mount & Blade II: Bannerlord**, conf
 - Includes Harmony visual patches so perk screens reflect unlocked dual perks cleanly.
 
 ### 5. Smart Governor
-- Solves optimal governor-to-settlement and hero-to-party-role (`Scout`, `Quartermaster`, `Surgeon`, `Engineer`) assignments using `HungarianSolver` and `GovernorScoring`.
-- Weights culture match, settlement loyalty/food/construction crisis states, relevant skills, attributes, and matching governor/party-role perks, with an incumbency bonus so governors are not reshuffled between fiefs every day.
+- Solves optimal governor-to-settlement and hero-to-party-role (`Scout`, `Quartermaster`, `Surgeon`, `Engineer`) assignments using `HungarianSolver` and `GovernorScoring`; party roles only assign companions who outperform the player's own effective score so the leader keeps stronger roles.
+- Weights culture match, settlement loyalty/food/construction crisis states, relevant skills, attributes, and matching governor/party-role perks, with an incumbency bonus so governors are not reshuffled between fiefs every day. Besieged settlements are left untouched.
 - Only idle clan heroes become governors: heroes in your party, a clan party or a caravan, and heroes who are travelling or away on a quest, are never pulled out to govern.
 - Configurable option to respect manual assignments (`GovernorRespectManualAssignments`).
 
@@ -54,7 +54,7 @@ A single-module quality-of-life suite for **Mount & Blade II: Bannerlord**, conf
 
 ### 7. Smart Companion
 - Evaluates companion archetypes (`InfantryCaptain`, `RangedCaptain`, `CavalryCaptain`, `GovernorSteward`) automatically from highest skills or via `CompanionBuildFocus` override (`CompanionOptimizer`).
-- Optional `AutoEquipCompanions` equips higher-scoring unlocked armor (Head, Body, Leg, Gloves, Cape) and upgrades already-equipped mounts from player inventory (unmounted companions are not given horses); armor restricted to the other gender is skipped. Inventory locks are matched per item and modifier, like the inventory screen.
+- Optional `AutoEquipCompanions` equips higher-scoring unlocked armor (Head, Body, Leg, Gloves, Cape) and upgrades already-equipped mounts and matching-family horse harnesses from player inventory (unmounted companions are not given horses; quest items and armor restricted to the other gender are skipped). Post-battle processing waits until the encounter closes so newly looted upgrades are equipped before entering town. Inventory locks are matched per item and modifier, like the inventory screen.
 - Optional `AutoAllocateCompanionPoints` spends unspent companion attribute and focus points along archetype-priority attributes and skills.
 
 ### 8. Diagnostics

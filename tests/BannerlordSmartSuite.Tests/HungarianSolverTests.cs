@@ -119,5 +119,57 @@ namespace BannerlordSmartSuite.Tests
         {
             Assert.Throws<ArgumentNullException>(() => HungarianSolver.SolveMaxAssignment(null, 2, 2));
         }
+
+        [Fact]
+        public void SolveMaxAssignment_DimensionsExceedMatrix_ThrowsArgumentOutOfRangeException()
+        {
+            float[,] scores = new float[2, 2];
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => HungarianSolver.SolveMaxAssignment(scores, 3, 2));
+            Assert.Throws<ArgumentOutOfRangeException>(() => HungarianSolver.SolveMaxAssignment(scores, 2, 3));
+        }
+
+        [Fact]
+        public void SolveMaxAssignment_NonFiniteEntries_TreatedAsForbiddenWithoutHanging()
+        {
+            float[,] scores =
+            {
+                { float.PositiveInfinity, 10f },
+                { 5f, float.NaN }
+            };
+
+            int[] result = HungarianSolver.SolveMaxAssignment(scores, 2, 2);
+
+            Assert.Equal(new[] { 1, 0 }, result);
+        }
+
+        [Fact]
+        public void SolveMaxAssignment_LargeScoreRange_PrefersValidAssignmentOverForbidden()
+        {
+            float[,] scores =
+            {
+                { 500000f, 0f },
+                { 10000f, -1f }
+            };
+
+            int[] result = HungarianSolver.SolveMaxAssignment(scores, 2, 2, 0f);
+
+            // Both rows can be validly matched (0->1, 1->0) rather than leaving row 1 unassigned.
+            Assert.Equal(new[] { 1, 0 }, result);
+        }
+
+        [Fact]
+        public void SolveMaxAssignment_NegativeMinValidScore_AllowsValidNegativeScoresAboveThreshold()
+        {
+            float[,] scores =
+            {
+                { -150000f, -300000f },
+                { -300000f, -180000f }
+            };
+
+            int[] result = HungarianSolver.SolveMaxAssignment(scores, 2, 2, -200000f);
+
+            Assert.Equal(new[] { 0, 1 }, result);
+        }
     }
 }

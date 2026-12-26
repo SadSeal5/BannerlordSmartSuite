@@ -1,4 +1,4 @@
-﻿using BannerlordSmartSuite.Core.Config;
+using BannerlordSmartSuite.Core.Config;
 using BannerlordSmartSuite.Core.Diagnostics;
 using BannerlordSmartSuite.Core.Localization;
 using BannerlordSmartSuite.Core.Logging;
@@ -106,13 +106,27 @@ namespace BannerlordSmartSuite.AutoDualPerks
                 }
 
                 Clan playerClan = CampaignSafe.PlayerClan;
-                if (Settings.Instance.DualPerksApplyToCompanions && playerClan != null && playerClan.Heroes != null)
+                if (Settings.Instance.DualPerksApplyToCompanions && playerClan != null)
                 {
-                    foreach (Hero hero in playerClan.Heroes)
+                    if (playerClan.Heroes != null)
                     {
-                        if (hero != null && hero != mainHero && hero.IsAlive && visited.Add(hero))
+                        foreach (Hero hero in playerClan.Heroes)
                         {
-                            CheckAndGrantAllPerks(hero);
+                            if (hero != null && hero != mainHero && hero.IsAlive && visited.Add(hero))
+                            {
+                                CheckAndGrantAllPerks(hero);
+                            }
+                        }
+                    }
+
+                    if (playerClan.Companions != null)
+                    {
+                        foreach (Hero companion in playerClan.Companions)
+                        {
+                            if (companion != null && companion != mainHero && companion.IsAlive && visited.Add(companion))
+                            {
+                                CheckAndGrantAllPerks(companion);
+                            }
                         }
                     }
                 }
@@ -159,42 +173,64 @@ namespace BannerlordSmartSuite.AutoDualPerks
             int cachedSkillValue = skillFilter != null ? hero.GetSkillValue(skillFilter) : 0;
             int perksGranted = 0;
 
-            if (grantMode == 0)
+            HeroDeveloperAddPerkPatch.BeginBatchGrant();
+            try
             {
-                foreach (PerkObject perk in PerkObject.All)
+                if (grantMode == 0)
                 {
-                    if (perk == null || perk.AlternativePerk == null || perk.AlternativePerk == perk) continue;
-                    if (skillFilter != null && perk.Skill != skillFilter) continue;
-
-                    if (hero.GetPerkValue(perk) && !hero.GetPerkValue(perk.AlternativePerk))
+                    foreach (PerkObject perk in PerkObject.All)
                     {
-                        hero.HeroDeveloper.AddPerk(perk.AlternativePerk);
-                        perksGranted++;
-                    }
-                }
-            }
-            else
-            {
-                foreach (PerkObject perk in PerkObject.All)
-                {
-                    if (perk == null || perk.Skill == null) continue;
-                    if (skillFilter != null && perk.Skill != skillFilter) continue;
+                        if (perk == null || perk.AlternativePerk == null || perk.AlternativePerk == perk) continue;
+                        if (skillFilter != null && perk.Skill != skillFilter) continue;
 
-                    int skillValue = skillFilter != null ? cachedSkillValue : hero.GetSkillValue(perk.Skill);
-                    if (skillValue >= perk.RequiredSkillValue)
-                    {
-                        if (!hero.GetPerkValue(perk))
-                        {
-                            hero.HeroDeveloper.AddPerk(perk);
-                            perksGranted++;
-                        }
-                        if (perk.AlternativePerk != null && perk.AlternativePerk != perk && !hero.GetPerkValue(perk.AlternativePerk))
+                        if (hero.GetPerkValue(perk) && !hero.GetPerkValue(perk.AlternativePerk))
                         {
                             hero.HeroDeveloper.AddPerk(perk.AlternativePerk);
                             perksGranted++;
                         }
                     }
                 }
+                else
+                {
+                    foreach (PerkObject perk in PerkObject.All)
+                    {
+                        if (perk == null || perk.Skill == null) continue;
+                        if (skillFilter != null && perk.Skill != skillFilter) continue;
+
+                        int skillValue = skillFilter != null ? cachedSkillValue : hero.GetSkillValue(perk.Skill);
+                        if (skillValue >= perk.RequiredSkillValue)
+                        {
+                            PerkObject alt = perk.AlternativePerk != null && perk.AlternativePerk != perk
+                                ? perk.AlternativePerk
+                                : null;
+                            bool hadAltBefore = alt != null && hero.GetPerkValue(alt);
+
+                            if (!hero.GetPerkValue(perk))
+                            {
+                                hero.HeroDeveloper.AddPerk(perk);
+                                perksGranted++;
+                            }
+
+                            if (alt != null)
+                            {
+                                if (!hero.GetPerkValue(alt))
+                                {
+                                    hero.HeroDeveloper.AddPerk(alt);
+                                    perksGranted++;
+                                }
+                                else if (!hadAltBefore)
+                                {
+                                    // Granted automatically by HeroDeveloperAddPerkPatch during AddPerk(perk).
+                                    perksGranted++;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                HeroDeveloperAddPerkPatch.EndBatchGrant();
             }
 
             if (perksGranted > 0 && (CampaignSafe.IsPlayer(hero) || CampaignSafe.IsCompanionOrClan(hero)))

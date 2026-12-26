@@ -39,5 +39,35 @@ namespace BannerlordSmartSuite.SmartTroop
 
             return deficits;
         }
+
+        /// <summary>
+        /// Computes how many troops from a ready stack to upgrade into the selected branch on this pass.
+        /// When multiple eligible branches target different needed roles, capping the batch to the selected
+        /// branch's positive deficit allows remaining troops in the stack to fill the other needed branch(es)
+        /// on subsequent passes instead of overshooting a single role.
+        /// </summary>
+        public static int ComputeBranchUpgradeCount(
+            int affordableCount,
+            int eligibleTargetCount,
+            TroopRole sourceRole,
+            TroopRole selectedTargetRole,
+            int selectedTargetRoleDeficit,
+            bool hasOtherNeededRoleBranch)
+        {
+            if (affordableCount <= 0)
+            {
+                return 0;
+            }
+
+            if (eligibleTargetCount > 1 &&
+                hasOtherNeededRoleBranch &&
+                selectedTargetRoleDeficit > 0 &&
+                selectedTargetRole != sourceRole)
+            {
+                return Math.Min(affordableCount, selectedTargetRoleDeficit);
+            }
+
+            return affordableCount;
+        }
     }
 }

@@ -1,4 +1,4 @@
-﻿using BannerlordSmartSuite.Core.Config;
+using BannerlordSmartSuite.Core.Config;
 using BannerlordSmartSuite.Core.Logging;
 using System;
 using System.Collections.Generic;
@@ -136,8 +136,10 @@ namespace BannerlordSmartSuite.SmartCaptain
             FormationClass mappedClass = NormalizeFormationClass(formationClass);
 
             bool hasHorse = CheckHasHorse(hero, agent);
+            bool isDismountedBattle = Mission.Current != null
+                && (Mission.Current.IsSiegeBattle || Mission.Current.IsNavalBattle || Mission.Current.IsNavalRaidBattle);
 
-            if (mappedClass == FormationClass.Cavalry || mappedClass == FormationClass.HorseArcher)
+            if (!isDismountedBattle && (mappedClass == FormationClass.Cavalry || mappedClass == FormationClass.HorseArcher))
             {
                 if (!hasHorse)
                     return -10000f;
@@ -207,7 +209,7 @@ namespace BannerlordSmartSuite.SmartCaptain
                     break;
 
                 case FormationClass.Cavalry:
-                    score += riding * 1.2f;
+                    score += (isDismountedBattle ? athletics * 1.0f : riding * 1.2f);
                     if (hasValidMix && (weaponMix.ShieldRatio + weaponMix.TwoHandedRatio + weaponMix.PolearmRatio) > 0f)
                     {
                         score += polearm * (0.5f + 0.8f * weaponMix.PolearmRatio)
@@ -225,7 +227,7 @@ namespace BannerlordSmartSuite.SmartCaptain
                     break;
 
                 case FormationClass.HorseArcher:
-                    score += riding * 1.0f;
+                    score += (isDismountedBattle ? athletics * 0.6f : riding * 1.0f);
                     if (hasValidMix && (weaponMix.BowRatio + weaponMix.CrossbowRatio + weaponMix.ThrownRatio) > 0f)
                     {
                         score += bow * (0.2f + 1.2f * weaponMix.BowRatio)
@@ -280,13 +282,13 @@ namespace BannerlordSmartSuite.SmartCaptain
             if (Settings.Instance.WeightCaptainSurvivability)
             {
                 int bodyArmor = 0;
-                if (hero?.BattleEquipment != null)
+                if (hero?.BattleEquipment != null && !hero.BattleEquipment[EquipmentIndex.Body].IsEmpty)
                 {
-                    bodyArmor = hero.BattleEquipment[EquipmentIndex.Body].Item?.ArmorComponent?.BodyArmor ?? 0;
+                    bodyArmor = hero.BattleEquipment[EquipmentIndex.Body].GetModifiedBodyArmor();
                 }
-                else if (agent?.SpawnEquipment != null)
+                else if (agent?.SpawnEquipment != null && !agent.SpawnEquipment[EquipmentIndex.Body].IsEmpty)
                 {
-                    bodyArmor = agent.SpawnEquipment[EquipmentIndex.Body].Item?.ArmorComponent?.BodyArmor ?? 0;
+                    bodyArmor = agent.SpawnEquipment[EquipmentIndex.Body].GetModifiedBodyArmor();
                 }
                 score += bodyArmor * 0.5f;
             }

@@ -153,19 +153,51 @@ namespace BannerlordSmartSuite.SmartGovernor
         }
 
         /// <summary>
-        /// Whether a town's governor may be (re)assigned this evaluation. A town is left alone when the
-        /// player's manual assignments are respected and it has a governor, and also when its governor is
-        /// not active yet (e.g. still travelling to take the post): such a hero is not an idle candidate,
-        /// so re-evaluating the town would hand it to someone else and override the assignment mid-journey.
+        /// Whether a town's governor may be (re)assigned this evaluation. A town is left alone when it is under
+        /// siege, when the player's manual assignments are respected and it has a governor, and also when its
+        /// governor is not active yet (e.g. still travelling to take the post): such a hero is not an idle
+        /// candidate, so re-evaluating the town would hand it to someone else and override the assignment mid-journey.
         /// </summary>
-        public static bool ShouldEvaluateTownGovernor(bool respectManual, bool hasGovernor, bool governorIsActive)
+        public static bool ShouldEvaluateTownGovernor(
+            bool respectManual,
+            bool hasGovernor,
+            bool governorIsActive,
+            bool isUnderSiege = false)
         {
+            if (isUnderSiege)
+            {
+                return false;
+            }
+
             if (!hasGovernor)
             {
                 return true;
             }
 
             return !respectManual && governorIsActive;
+        }
+
+        /// <summary>
+        /// In Bannerlord, the party leader automatically fills any unassigned party role. Assigning a companion
+        /// only improves the party if the companion strictly outperforms the leader's effective role score.
+        /// </summary>
+        public static bool ShouldAssignCompanionOverLeader(float companionScore, float leaderScore)
+        {
+            return companionScore > leaderScore;
+        }
+
+        /// <summary>
+        /// Lowercases perk descriptions safely for both English and Turkish text, converting dotted capital 'İ'
+        /// (which ToLowerInvariant leaves unchanged) before invariant lowercasing.
+        /// </summary>
+        public static string NormalizeForKeywordMatch(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return string.Empty;
+            }
+
+            return text.Replace('\u0130', 'i').ToLowerInvariant();
         }
 
         public static float ScorePartyRole(in PartyRoleCandidateInput input)

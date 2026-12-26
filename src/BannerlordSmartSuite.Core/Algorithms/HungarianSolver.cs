@@ -32,21 +32,36 @@ namespace BannerlordSmartSuite.Core.Algorithms
                 return result;
             }
 
+            if (nRows > scoreMatrix.GetLength(0))
+            {
+                throw new ArgumentOutOfRangeException(nameof(nRows), "nRows exceeds scoreMatrix first dimension.");
+            }
+            if (nCols > scoreMatrix.GetLength(1))
+            {
+                throw new ArgumentOutOfRangeException(nameof(nCols), "nCols exceeds scoreMatrix second dimension.");
+            }
+
+            if (float.IsNaN(minValidScore) || float.IsInfinity(minValidScore))
+            {
+                return result;
+            }
+
             float maxVal = minValidScore;
             for (int r = 0; r < nRows; r++)
             {
                 for (int c = 0; c < nCols; c++)
                 {
                     float s = scoreMatrix[r, c];
-                    if (s >= minValidScore && s > maxVal)
+                    if (IsValidScore(s, minValidScore) && s > maxVal)
                     {
                         maxVal = s;
                     }
                 }
             }
 
-            double forbiddenCost = (double)maxVal + 100000.0;
             int dim = Math.Max(nRows, nCols);
+            double scoreRange = Math.Max(1.0, (double)maxVal - (double)minValidScore);
+            double forbiddenCost = (scoreRange * dim) + 100000.0;
             double[,] cost = new double[dim, dim];
 
             for (int r = 0; r < dim; r++)
@@ -66,7 +81,7 @@ namespace BannerlordSmartSuite.Core.Algorithms
                     else
                     {
                         float s = scoreMatrix[r, c];
-                        cost[r, c] = s >= minValidScore ? (double)maxVal - s : forbiddenCost;
+                        cost[r, c] = IsValidScore(s, minValidScore) ? (double)maxVal - s : forbiddenCost;
                     }
                 }
             }
@@ -140,13 +155,18 @@ namespace BannerlordSmartSuite.Core.Algorithms
             {
                 int r = p[j] - 1;
                 int c = j - 1;
-                if (r >= 0 && r < nRows && c < nCols && scoreMatrix[r, c] >= minValidScore)
+                if (r >= 0 && r < nRows && c < nCols && IsValidScore(scoreMatrix[r, c], minValidScore))
                 {
                     result[r] = c;
                 }
             }
 
             return result;
+        }
+
+        private static bool IsValidScore(float score, float minValidScore)
+        {
+            return !float.IsNaN(score) && !float.IsInfinity(score) && score >= minValidScore;
         }
     }
 }

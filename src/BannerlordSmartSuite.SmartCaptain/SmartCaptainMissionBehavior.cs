@@ -1,4 +1,4 @@
-﻿using BannerlordSmartSuite.Core.Config;
+using BannerlordSmartSuite.Core.Config;
 using BannerlordSmartSuite.Core.Diagnostics;
 using BannerlordSmartSuite.Core.Localization;
 using BannerlordSmartSuite.Core.Logging;
@@ -79,7 +79,7 @@ namespace BannerlordSmartSuite.SmartCaptain
                     return;
 
                 Agent nextCaptain = null;
-                float bestScore = 0f;
+                float bestScore = -1f;
                 FormationClass fClass = formation.PhysicalClass;
                 FormationWeaponMix mix = CaptainScoringEngine.AnalyzeFormation(formation);
 
@@ -93,7 +93,7 @@ namespace BannerlordSmartSuite.SmartCaptain
                         Hero hero = (agent.Character as CharacterObject)?.HeroObject;
                         bool hasBanner = agent.Banner != null || hero?.BannerItem.Item != null;
                         float score = CaptainScoringEngine.ScoreHeroOrAgent(hero, agent, fClass, mix, hasBanner);
-                        if (score > bestScore)
+                        if (score >= 0f && score > bestScore)
                         {
                             bestScore = score;
                             nextCaptain = agent;
@@ -117,7 +117,7 @@ namespace BannerlordSmartSuite.SmartCaptain
                             Hero hero = (teamAgent.Character as CharacterObject)?.HeroObject;
                             bool hasBanner = teamAgent.Banner != null || hero?.BannerItem.Item != null;
                             float score = CaptainScoringEngine.ScoreHeroOrAgent(hero, teamAgent, fClass, mix, hasBanner);
-                            if (score > bestScore)
+                            if (score >= 0f && score > bestScore)
                             {
                                 bestScore = score;
                                 nextCaptain = teamAgent;
@@ -128,11 +128,11 @@ namespace BannerlordSmartSuite.SmartCaptain
 
                 if (nextCaptain != null)
                 {
-                    formation.Captain = nextCaptain;
                     if (nextCaptain.Formation != formation)
                     {
                         nextCaptain.Formation = formation;
                     }
+                    formation.Captain = nextCaptain;
 
                     if (Settings.Instance.DismountMountedInfantryCaptains
                         && CaptainScoringEngine.NormalizeFormationClass(fClass) == FormationClass.Infantry
@@ -173,16 +173,19 @@ namespace BannerlordSmartSuite.SmartCaptain
             _initialAutoAssignDone = false;
         }
 
-        private bool ShouldSkipMission()
+        internal static bool IsExcludedMission(Mission mission)
         {
             if (!Settings.Instance.ExcludeCivilianAndArenaMissions)
                 return false;
 
-            Mission mission = Mission.Current ?? Mission;
             if (mission == null)
                 return true;
 
-            if (!mission.IsFieldBattle && !mission.IsSiegeBattle && !mission.HasMissionBehavior<BattleDeploymentMissionController>())
+            if (!mission.IsFieldBattle
+                && !mission.IsSiegeBattle
+                && !mission.IsNavalBattle
+                && !mission.IsNavalRaidBattle
+                && !mission.HasMissionBehavior<BattleDeploymentMissionController>())
                 return true;
 
             if (mission.MissionBehaviors != null)
@@ -205,6 +208,11 @@ namespace BannerlordSmartSuite.SmartCaptain
             }
 
             return false;
+        }
+
+        private bool ShouldSkipMission()
+        {
+            return IsExcludedMission(Mission.Current ?? Mission);
         }
 
         private void CheckAndAssignCaptains()
@@ -270,11 +278,11 @@ namespace BannerlordSmartSuite.SmartCaptain
                 Agent captain = kvp.Value;
                 if (form != null && captain != null)
                 {
-                    form.Captain = captain;
                     if (captain.Formation != form)
                     {
                         captain.Formation = form;
                     }
+                    form.Captain = captain;
                 }
             }
 

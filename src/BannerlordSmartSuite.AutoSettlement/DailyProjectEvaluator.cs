@@ -1,4 +1,4 @@
-﻿using BannerlordSmartSuite.Core.Config;
+using BannerlordSmartSuite.Core.Config;
 using BannerlordSmartSuite.Core.Diagnostics;
 using BannerlordSmartSuite.Core.Logging;
 using Helpers;
@@ -14,7 +14,7 @@ namespace BannerlordSmartSuite.AutoSettlement
         /// <param name="rebellionPaused">The town's construction queue is paused for rebellion risk.</param>
         public static void EvaluateDailyProject(Town town, bool rebellionPaused = false)
         {
-            if (town == null || !Settings.Instance.ModEnabled || !Settings.Instance.AutoSettlementBuilderEnabled)
+            if (town == null || town.Buildings == null || !Settings.Instance.ModEnabled || !Settings.Instance.AutoSettlementBuilderEnabled)
                 return;
 
             try
@@ -55,6 +55,7 @@ namespace BannerlordSmartSuite.AutoSettlement
             {
                 case "Militia":
                     return town.Buildings.FirstOrDefault(b =>
+                        b?.BuildingType != null &&
                         b.BuildingType.IsDailyProject &&
                         (b.BuildingType == DefaultBuildingTypes.CastleDailyRaiseTroops ||
                          b.BuildingType == DefaultBuildingTypes.CastleDailyDrills ||
@@ -65,6 +66,7 @@ namespace BannerlordSmartSuite.AutoSettlement
 
                 case "Housing":
                     return town.Buildings.FirstOrDefault(b =>
+                        b?.BuildingType != null &&
                         b.BuildingType.IsDailyProject &&
                         (b.BuildingType == DefaultBuildingTypes.SettlementDailyHousing ||
                          HasStringIdToken(b.BuildingType, "housing") ||
@@ -72,6 +74,7 @@ namespace BannerlordSmartSuite.AutoSettlement
 
                 case "Irrigation":
                     return town.Buildings.FirstOrDefault(b =>
+                        b?.BuildingType != null &&
                         b.BuildingType.IsDailyProject &&
                         (b.BuildingType == DefaultBuildingTypes.CastleDailyIrrigation ||
                          b.BuildingType == DefaultBuildingTypes.SettlementDailyIrrigation ||
@@ -90,9 +93,11 @@ namespace BannerlordSmartSuite.AutoSettlement
             if (rebellionPaused || ShouldUseLoyaltyDailyProject(town))
             {
                 return town.Buildings.FirstOrDefault(b =>
+                        b?.BuildingType != null &&
                         b.BuildingType.IsDailyProject &&
                         b.BuildingType == DefaultBuildingTypes.SettlementDailyFestivalAndGames)
                     ?? town.Buildings.FirstOrDefault(b =>
+                        b?.BuildingType != null &&
                         b.BuildingType.IsDailyProject &&
                         b.BuildingType.HasEffect(BuildingEffectEnum.Loyalty));
             }
@@ -107,6 +112,7 @@ namespace BannerlordSmartSuite.AutoSettlement
             {
                 case "Housing":
                     return town.Buildings.FirstOrDefault(b =>
+                        b?.BuildingType != null &&
                         b.BuildingType.IsDailyProject &&
                         (b.BuildingType == DefaultBuildingTypes.SettlementDailyHousing ||
                          HasStringIdToken(b.BuildingType, "housing") ||
@@ -114,6 +120,7 @@ namespace BannerlordSmartSuite.AutoSettlement
 
                 case "Militia":
                     return town.Buildings.FirstOrDefault(b =>
+                        b?.BuildingType != null &&
                         b.BuildingType.IsDailyProject &&
                         (b.BuildingType == DefaultBuildingTypes.SettlementDailyTrainMilitia ||
                          b.BuildingType == DefaultBuildingTypes.CastleDailyRaiseTroops ||
@@ -123,6 +130,7 @@ namespace BannerlordSmartSuite.AutoSettlement
 
                 case "Irrigation":
                     return town.Buildings.FirstOrDefault(b =>
+                        b?.BuildingType != null &&
                         b.BuildingType.IsDailyProject &&
                         (b.BuildingType == DefaultBuildingTypes.SettlementDailyIrrigation ||
                          b.BuildingType == DefaultBuildingTypes.CastleDailyIrrigation ||
@@ -130,6 +138,7 @@ namespace BannerlordSmartSuite.AutoSettlement
 
                 case "Festivals":
                     return town.Buildings.FirstOrDefault(b =>
+                        b?.BuildingType != null &&
                         b.BuildingType.IsDailyProject &&
                         (b.BuildingType == DefaultBuildingTypes.SettlementDailyFestivalAndGames ||
                          HasStringIdToken(b.BuildingType, "festival") ||
@@ -183,6 +192,7 @@ namespace BannerlordSmartSuite.AutoSettlement
             return bType != null &&
                 bType.IsDailyProject &&
                 (bType == DefaultBuildingTypes.CastleDailyIrrigation ||
+                 HasStringIdToken(bType, "irrigation") ||
                  bType.HasEffect(BuildingEffectEnum.FoodProduction) ||
                  bType.HasEffect(BuildingEffectEnum.FoodStock));
         }
@@ -192,7 +202,9 @@ namespace BannerlordSmartSuite.AutoSettlement
             var bType = building?.BuildingType;
             return bType != null &&
                 bType.IsDailyProject &&
-                (bType.HasEffect(BuildingEffectEnum.FoodProduction) ||
+                (bType == DefaultBuildingTypes.SettlementDailyIrrigation ||
+                 HasStringIdToken(bType, "irrigation") ||
+                 bType.HasEffect(BuildingEffectEnum.FoodProduction) ||
                  bType.HasEffect(BuildingEffectEnum.FoodStock));
         }
 
