@@ -1,0 +1,118 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and upload (e.g. v1.5.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Determine release tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          if [[ -z "$TAG" ]]; then
+            echo "Could not determine release tag." >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Fetch Bannerlord, Harmony, and MCM reference assemblies
+        run: |
+          DEPS_DIR="$RUNNER_TEMP/bss-deps"
+          NUPKGS_DIR="$RUNNER_TEMP/bss-nupkgs"
+          FETCH_DIR="$RUNNER_TEMP/bss-fetch"
+          mkdir -p "$FETCH_DIR" "$NUPKGS_DIR" \
+            "$DEPS_DIR/game/bin/Win64_Shipping_Client" \
+            "$DEPS_DIR/workshop/2859188632/bin/Win64_Shipping_Client" \
+            "$DEPS_DIR/workshop/2859238197/bin/Win64_Shipping_Client"
+
+          cat > "$FETCH_DIR/fetch.csproj" <<-'EOF'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <TargetFramework>netstandard2.0</TargetFramework>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="Bannerlord.ReferenceAssemblies" Version="1.5.7.125802" />
+              <PackageReference Include="Lib.Harmony.Ref" Version="2.4.2" />
+              <PackageReference Include="Bannerlord.MCM" Version="5.13.1" />
+            </ItemGroup>
+          </Project>
+          EOF
+
+          dotnet restore "$FETCH_DIR/fetch.csproj" --packages "$NUPKGS_DIR"
+          cp "$NUPKGS_DIR/bannerlord.referenceassemblies.core/1.5.7.125802/ref/netstandard2.0/"*.dll "$DEPS_DIR/game/bin/Win64_Shipping_Client/"
+          cp "$NUPKGS_DIR/lib.harmony.ref/2.4.2/ref/netstandard2.0/0Harmony.dll" "$DEPS_DIR/workshop/2859188632/bin/Win64_Shipping_Client/"
+          cp "$NUPKGS_DIR/bannerlord.mcm/5.13.1/lib/netstandard2.0/MCMv5.dll" "$DEPS_DIR/workshop/2859238197/bin/Win64_Shipping_Client/"
+
+          echo "BANNERLORD_GAME_DIR=$DEPS_DIR/game" >> "$GITHUB_ENV"
+          echo "BANNERLORD_WORKSHOP_DIR=$DEPS_DIR/workshop" >> "$GITHUB_ENV"
+
+      - name: Build solution (Release)
+        run: |
+          dotnet build BannerlordSmartSuite.sln -c Release \
+            -p:BANNERLORD_GAME_DIR="$BANNERLORD_GAME_DIR" \
+            -p:BANNERLORD_WORKSHOP_DIR="$BANNERLORD_WORKSHOP_DIR"
+
+      - name: Run unit tests against compiled DLLs
+        run: |
+          dotnet test tests/BannerlordSmartSuite.Tests/BannerlordSmartSuite.Tests.csproj -c Release --no-build
+
+      - name: Package release zip
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          ZIP_PATH="$RUNNER_TEMP/BannerlordSmartSuite-${TAG}.zip"
+          python3 -c '
+          import glob, os, sys, zipfile
+
+          zip_path = sys.argv[1]
+          files = ["LICENSE", "README.md", "SubModule.xml"]
+          dlls = sorted(glob.glob("bin/Win64_Shipping_Client/BannerlordSmartSuite.*.dll"))
+          if not dlls:
+              raise SystemExit("No compiled BannerlordSmartSuite.*.dll files found!")
+          files.extend(dlls)
+
+          with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as z:
+              for rel in files:
+                  z.write(rel, arcname=f"BannerlordSmartSuite/{rel}")
+          print(f"Packaged {len(files)} files into {zip_path} ({os.path.getsize(zip_path)} bytes)")
+          ' "$ZIP_PATH"
+          unzip -t "$ZIP_PATH"
+          unzip -l "$ZIP_PATH"
+          echo "ZIP_PATH=$ZIP_PATH" >> "$GITHUB_ENV"
+
+      - name: Upload zip to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Bannerlord Smart Suite $TAG" --generate-notes
+          fi
+          gh release upload "$TAG" "$ZIP_PATH" --clobber
