@@ -30,10 +30,17 @@ namespace BannerlordSmartSuite.Core.Diagnostics
     {
         private const int MaxEntries = 100;
         private static readonly object Sync = new object();
-        private static readonly List<DiagnosticEntry> Entries = new List<DiagnosticEntry>();
+        private static readonly DiagnosticEntry[] RingBuffer = new DiagnosticEntry[MaxEntries];
+        private static int _head;
+        private static int _count;
         private static long _nextSequence;
+        private static volatile Func<bool> _isEnabledProvider;
 
-        public static Func<bool> IsEnabledProvider { get; set; }
+        public static Func<bool> IsEnabledProvider
+        {
+            get => _isEnabledProvider;
+            set => _isEnabledProvider = value;
+        }
 
         public static void Record(string module, string summary, string detail = "")
         {
@@ -46,12 +53,12 @@ namespace BannerlordSmartSuite.Core.Diagnostics
             {
                 long seq = ++_nextSequence;
                 var entry = new DiagnosticEntry(DateTime.Now, module, summary, detail, seq);
-                while (Entries.Count >= MaxEntries)
+                RingBuffer[_head] = entry;
+                _head = (_head + 1) % MaxEntries;
+                if (_count < MaxEntries)
                 {
-                    Entries.RemoveAt(0);
+                    _count++;
                 }
-
-                Entries.Add(entry);
             }
         }
 
@@ -63,13 +70,19 @@ namespace BannerlordSmartSuite.Core.Diagnostics
             }
 
             bool hasFilter = !string.IsNullOrWhiteSpace(moduleFilter);
-            var result = new List<DiagnosticEntry>();
 
             lock (Sync)
             {
-                for (int i = Entries.Count - 1; i >= 0 && result.Count < maxCount; i--)
+                if (_count == 0)
                 {
-                    DiagnosticEntry entry = Entries[i];
+                    return Array.Empty<DiagnosticEntry>();
+                }
+
+                var result = new List<DiagnosticEntry>(Math.Min(maxCount, _count));
+                for (int offset = 1; offset <= _count && result.Count < maxCount; offset++)
+                {
+                    int idx = (_head - offset + MaxEntries) % MaxEntries;
+                    DiagnosticEntry entry = RingBuffer[idx];
                     if (hasFilter && !string.Equals(entry.Module, moduleFilter, StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
@@ -77,16 +90,18 @@ namespace BannerlordSmartSuite.Core.Diagnostics
 
                     result.Add(entry);
                 }
-            }
 
-            return result;
+                return result;
+            }
         }
 
         public static void Clear()
         {
             lock (Sync)
             {
-                Entries.Clear();
+                Array.Clear(RingBuffer, 0, RingBuffer.Length);
+                _head = 0;
+                _count = 0;
             }
         }
 

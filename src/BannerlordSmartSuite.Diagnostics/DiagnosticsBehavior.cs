@@ -21,27 +21,34 @@ namespace BannerlordSmartSuite.Diagnostics
 
         private void OnTick(float dt)
         {
-            if (!Settings.Instance.ModEnabled
-                || !Settings.Instance.DiagnosticsEnabled
-                || !Settings.Instance.DiagnosticsHotkeyEnabled)
-            {
-                return;
-            }
-
-            if (ScreenManager.TopScreen == null)
-            {
-                return;
-            }
-
-            bool ctrlDown = Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl);
-            bool shiftDown = Input.IsKeyDown(InputKey.LeftShift) || Input.IsKeyDown(InputKey.RightShift);
-            if (!ctrlDown || !shiftDown || !Input.IsKeyPressed(InputKey.D))
-            {
-                return;
-            }
-
             try
             {
+                Settings settings = Settings.Instance;
+                if (settings == null
+                    || !settings.ModEnabled
+                    || !settings.DiagnosticsEnabled
+                    || !settings.DiagnosticsHotkeyEnabled)
+                {
+                    return;
+                }
+
+                if (ScreenManager.TopScreen == null)
+                {
+                    return;
+                }
+
+                if (!Input.IsKeyPressed(InputKey.D))
+                {
+                    return;
+                }
+
+                bool ctrlDown = Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl);
+                bool shiftDown = Input.IsKeyDown(InputKey.LeftShift) || Input.IsKeyDown(InputKey.RightShift);
+                if (!ctrlDown || !shiftDown)
+                {
+                    return;
+                }
+
                 ShowDiagnosticsInquiry();
             }
             catch (Exception ex)

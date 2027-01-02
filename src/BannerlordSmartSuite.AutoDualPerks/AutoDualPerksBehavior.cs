@@ -56,18 +56,25 @@ namespace BannerlordSmartSuite.AutoDualPerks
 
         private void OnCompanionAdded(Hero newCompanion)
         {
-            if (newCompanion == null || !Settings.Instance.ModEnabled || !Settings.Instance.AutoDualPerksEnabled)
+            if (newCompanion == null || newCompanion.IsChild || !Settings.Instance.ModEnabled || !Settings.Instance.AutoDualPerksEnabled)
                 return;
 
-            if (Settings.Instance.DualPerksApplyToCompanions)
+            try
             {
-                CheckAndGrantAllPerks(newCompanion);
+                if (Settings.Instance.DualPerksApplyToCompanions)
+                {
+                    CheckAndGrantAllPerks(newCompanion);
+                }
+            }
+            catch (Exception ex)
+            {
+                SuiteLogger.Error("[AutoDualPerks] Error in OnCompanionAdded:", ex);
             }
         }
 
         private void OnHeroGainedSkill(Hero hero, SkillObject skill, int change, bool shouldNotify)
         {
-            if (hero == null || skill == null || !Settings.Instance.ModEnabled || !Settings.Instance.AutoDualPerksEnabled)
+            if (hero == null || skill == null || change <= 0 || !Settings.Instance.ModEnabled || !Settings.Instance.AutoDualPerksEnabled)
                 return;
 
             try
@@ -76,7 +83,7 @@ namespace BannerlordSmartSuite.AutoDualPerks
                 bool isCompanionOrClan = CampaignSafe.IsCompanionOrClan(hero);
 
                 if ((isPlayer && Settings.Instance.DualPerksApplyToPlayer) ||
-                    (isCompanionOrClan && Settings.Instance.DualPerksApplyToCompanions))
+                    (isCompanionOrClan && !hero.IsChild && Settings.Instance.DualPerksApplyToCompanions))
                 {
                     CheckAndGrantPerksForSkill(hero, skill);
                 }
@@ -112,7 +119,7 @@ namespace BannerlordSmartSuite.AutoDualPerks
                     {
                         foreach (Hero hero in playerClan.Heroes)
                         {
-                            if (hero != null && hero != mainHero && hero.IsAlive && visited.Add(hero))
+                            if (hero != null && hero != mainHero && hero.IsAlive && !hero.IsChild && visited.Add(hero))
                             {
                                 CheckAndGrantAllPerks(hero);
                             }
@@ -123,7 +130,7 @@ namespace BannerlordSmartSuite.AutoDualPerks
                     {
                         foreach (Hero companion in playerClan.Companions)
                         {
-                            if (companion != null && companion != mainHero && companion.IsAlive && visited.Add(companion))
+                            if (companion != null && companion != mainHero && companion.IsAlive && !companion.IsChild && visited.Add(companion))
                             {
                                 CheckAndGrantAllPerks(companion);
                             }
@@ -138,7 +145,7 @@ namespace BannerlordSmartSuite.AutoDualPerks
                         if (hero == null || !hero.IsAlive || !hero.IsLord || hero.IsChild)
                             continue;
 
-                        if (CampaignSafe.IsPlayer(hero) || CampaignSafe.IsCompanionOrClan(hero))
+                        if (hero == mainHero || (playerClan != null && (hero.Clan == playerClan || hero.CompanionOf == playerClan)))
                             continue;
 
                         if (visited.Add(hero))
@@ -165,6 +172,55 @@ namespace BannerlordSmartSuite.AutoDualPerks
             GrantPerksInternal(hero, skill, notify);
         }
 
+        private static WeakReference<Campaign> _cachedCampaignRef;
+        private static Dictionary<SkillObject, PerkObject[]> _perksBySkill;
+
+        private static PerkObject[] GetPerksForSkill(SkillObject skill)
+        {
+            if (skill == null || PerkObject.All == null)
+                return Array.Empty<PerkObject>();
+
+            EnsurePerkCache();
+            return _perksBySkill != null && _perksBySkill.TryGetValue(skill, out PerkObject[] arr)
+                ? arr
+                : Array.Empty<PerkObject>();
+        }
+
+        private static void EnsurePerkCache()
+        {
+            Campaign current = Campaign.Current;
+            if (_perksBySkill != null
+                && _cachedCampaignRef != null
+                && _cachedCampaignRef.TryGetTarget(out Campaign cached)
+                && cached == current)
+            {
+                return;
+            }
+
+            var grouped = new Dictionary<SkillObject, List<PerkObject>>();
+            foreach (PerkObject perk in PerkObject.All)
+            {
+                if (perk?.Skill == null)
+                    continue;
+
+                if (!grouped.TryGetValue(perk.Skill, out List<PerkObject> list))
+                {
+                    list = new List<PerkObject>();
+                    grouped[perk.Skill] = list;
+                }
+                list.Add(perk);
+            }
+
+            var map = new Dictionary<SkillObject, PerkObject[]>(grouped.Count);
+            foreach (KeyValuePair<SkillObject, List<PerkObject>> kvp in grouped)
+            {
+                map[kvp.Key] = kvp.Value.ToArray();
+            }
+
+            _cachedCampaignRef = current != null ? new WeakReference<Campaign>(current) : null;
+            _perksBySkill = map;
+        }
+
         private static void GrantPerksInternal(Hero hero, SkillObject skillFilter, bool notify)
         {
             if (hero == null || hero.HeroDeveloper == null || PerkObject.All == null) return;
@@ -173,15 +229,18 @@ namespace BannerlordSmartSuite.AutoDualPerks
             int cachedSkillValue = skillFilter != null ? hero.GetSkillValue(skillFilter) : 0;
             int perksGranted = 0;
 
+            IEnumerable<PerkObject> perks = skillFilter != null
+                ? (IEnumerable<PerkObject>)GetPerksForSkill(skillFilter)
+                : PerkObject.All;
+
             HeroDeveloperAddPerkPatch.BeginBatchGrant();
             try
             {
                 if (grantMode == 0)
                 {
-                    foreach (PerkObject perk in PerkObject.All)
+                    foreach (PerkObject perk in perks)
                     {
                         if (perk == null || perk.AlternativePerk == null || perk.AlternativePerk == perk) continue;
-                        if (skillFilter != null && perk.Skill != skillFilter) continue;
 
                         if (hero.GetPerkValue(perk) && !hero.GetPerkValue(perk.AlternativePerk))
                         {
@@ -192,10 +251,9 @@ namespace BannerlordSmartSuite.AutoDualPerks
                 }
                 else
                 {
-                    foreach (PerkObject perk in PerkObject.All)
+                    foreach (PerkObject perk in perks)
                     {
                         if (perk == null || perk.Skill == null) continue;
-                        if (skillFilter != null && perk.Skill != skillFilter) continue;
 
                         int skillValue = skillFilter != null ? cachedSkillValue : hero.GetSkillValue(perk.Skill);
                         if (skillValue >= perk.RequiredSkillValue)
@@ -249,7 +307,7 @@ namespace BannerlordSmartSuite.AutoDualPerks
                     $"[Auto Dual Perks] {hero.Name} için {perksGranted} beceri avantajı açıldı.");
                 InformationManager.DisplayMessage(new InformationMessage(
                     message,
-                    Color.FromUint(0x40E0D0FF)
+                    Color.FromUint(0xFF40E0D0)
                 ));
             }
         }

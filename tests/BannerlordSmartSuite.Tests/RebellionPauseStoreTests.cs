@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using BannerlordSmartSuite.AutoSettlement;
 using Xunit;
 
@@ -17,6 +17,8 @@ namespace BannerlordSmartSuite.Tests
         [InlineData(true, 60f, false, RebellionPauseAction.Normal)]
         [InlineData(false, 10f, true, RebellionPauseAction.Resume)]
         [InlineData(false, 10f, false, RebellionPauseAction.Normal)]
+        [InlineData(true, float.NaN, true, RebellionPauseAction.Hold)]
+        [InlineData(true, float.NaN, false, RebellionPauseAction.Normal)]
         public void Decide_PausesBelowThresholdAndResumesOnlyAfterRecovery(bool enabled, float loyalty, bool hasPaused, RebellionPauseAction expected)
         {
             Assert.Equal(expected, RebellionPausePolicy.Decide(enabled, loyalty, hasPaused));

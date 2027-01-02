@@ -7,10 +7,12 @@ using BannerlordSmartSuite.Core.Safe;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.ComponentInterfaces;
+using TaleWorlds.CampaignSystem.GameState;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Roster;
 using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Core;
+using TaleWorlds.ScreenSystem;
 
 namespace BannerlordSmartSuite.SmartSteward
 {
@@ -87,9 +89,16 @@ namespace BannerlordSmartSuite.SmartSteward
             if (party == null || party != MobileParty.MainParty || !party.IsActive)
                 return;
 
-            Hero mainHero = CampaignSafe.MainHero ?? Hero.MainHero;
+            Hero mainHero = CampaignSafe.MainHero;
             if (mainHero == null || mainHero.IsPrisoner)
                 return;
+
+            if (GameStateManager.Current?.ActiveState is PartyState ||
+                GameStateManager.Current?.ActiveState is InventoryState ||
+                (ScreenManager.TopScreen != null && ScreenManager.TopScreen.GetType().Name.Contains("Party")))
+            {
+                return;
+            }
 
             // Like SmartTroop: never change the roster of a party that is in a battle or raid; the map event
             // tracks its troops. Recruitment resumes on the next hourly tick after it ends.
@@ -158,6 +167,9 @@ namespace BannerlordSmartSuite.SmartSteward
             int deficit = targetFoodUnits - party.ItemRoster.TotalFood;
             if (deficit > 0)
             {
+                float carryCapacity = settings.AvoidOverburdenedFoodBuy ? party.InventoryCapacity : float.MaxValue;
+                float currentWeight = settings.AvoidOverburdenedFoodBuy ? party.TotalWeightCarried : 0f;
+
                 // Re-collect after variety purchases so remaining settlement stock amounts and prices are current.
                 List<MarketItemEntry> remainingFood = CollectMarketItems(settlement.ItemRoster, party, town, isSelling: false, item => item.IsFood);
                 foreach (MarketItemEntry entry in remainingFood)
@@ -165,13 +177,29 @@ namespace BannerlordSmartSuite.SmartSteward
                     if (deficit <= 0)
                         break;
 
+                    int maxByWeight = deficit;
+                    if (settings.AvoidOverburdenedFoodBuy)
+                    {
+                        float unitWeight = entry.Element.EquipmentElement.GetEquipmentElementWeight();
+                        if (unitWeight > 0.001f)
+                        {
+                            float freeWeight = carryCapacity - currentWeight;
+                            if (freeWeight <= 0f)
+                                break;
+                            maxByWeight = Math.Min(maxByWeight, (int)Math.Floor(freeWeight / unitWeight));
+                            if (maxByWeight <= 0)
+                                continue;
+                        }
+                    }
+
                     int availableStock = GetCurrentStackAmount(settlement.ItemRoster, entry.Element.EquipmentElement);
                     int liveUnitPrice = town.GetItemPrice(entry.Element.EquipmentElement, party, false);
-                    int buyCount = StewardPlanner.ComputeAffordableUnits(deficit, availableStock, liveUnitPrice, mainHero.Gold, settings.StewardMinGoldReserve);
+                    int buyCount = StewardPlanner.ComputeAffordableUnits(maxByWeight, availableStock, liveUnitPrice, mainHero.Gold, settings.StewardMinGoldReserve);
                     if (buyCount <= 0)
                         continue;
 
                     SellItemsAction.Apply(settlement.Party, party.Party, entry.Element, buyCount, settlement);
+                    currentWeight += entry.Element.EquipmentElement.GetEquipmentElementWeight() * buyCount;
                     totalBought += buyCount;
                     deficit -= buyCount;
                 }
@@ -188,33 +216,87 @@ namespace BannerlordSmartSuite.SmartSteward
 
         private static void AutoBuyWarHorsesForQuota(MobileParty party, Settlement settlement, Settings settings)
         {
-            Hero mainHero = CampaignSafe.MainHero ?? Hero.MainHero;
+            Hero mainHero = CampaignSafe.MainHero;
             if (mainHero == null || party.ItemRoster == null)
                 return;
 
             HashSet<string> lockedIds = CampaignSafe.GetLockedInventoryIds();
-            int currentHorses = 0;
+            int currentMounts = 0;
+            int currentWarHorses = 0;
 
             for (int i = 0; i < party.ItemRoster.Count; i++)
             {
                 ItemRosterElement element = party.ItemRoster.GetElementCopyAtIndex(i);
                 ItemObject item = element.EquipmentElement.Item;
-                if (item == null || element.Amount <= 0 || !IsHorseCategory(item))
+                if (item == null || element.Amount <= 0 || element.EquipmentElement.IsQuestItem || !IsHorseCategory(item))
                     continue;
 
                 if (CampaignSafe.IsItemLocked(lockedIds, element.EquipmentElement))
                     continue;
 
-                currentHorses += element.Amount;
+                if (item.ItemCategory == DefaultItemCategories.WarHorse)
+                    currentWarHorses += element.Amount;
+                else
+                    currentMounts += element.Amount;
             }
 
-            int targetQuota = settings.MinHorseReserve + settings.TargetHorseBuffer;
-            int deficit = targetQuota - currentHorses;
-            if (deficit <= 0)
-                return;
+            int boughtTotal = 0;
+            if (settings.SeparateWarHorseQuota)
+            {
+                int mountTarget = settings.MinHorseReserve + settings.TargetHorseBuffer;
+                int mountDeficit = mountTarget - currentMounts;
+                if (mountDeficit > 0)
+                {
+                    boughtTotal += BuyHorseCategory(party, settlement, mainHero, settings, DefaultItemCategories.Horse, mountDeficit);
+                }
 
-            List<MarketItemEntry> horseEntries = CollectMarketItems(settlement.ItemRoster, party, settlement.Town, isSelling: false, IsHorseCategory);
-            int boughtHorses = 0;
+                int warHorseTarget = settings.TargetWarHorseBuffer;
+                int warHorseDeficit = warHorseTarget - currentWarHorses;
+                if (warHorseDeficit > 0)
+                {
+                    boughtTotal += BuyHorseCategory(party, settlement, mainHero, settings, DefaultItemCategories.WarHorse, warHorseDeficit);
+                }
+
+                if (boughtTotal > 0)
+                {
+                    string summary = $"Bought {boughtTotal} horse(s) in {settlement.Name}";
+                    string detail = $"Mounts: {currentMounts}/{mountTarget}, WarHorses: {currentWarHorses}/{warHorseTarget}";
+                    SuiteDiagnostics.Record("SmartSteward", summary, detail);
+                    SuiteLogger.DebugLog($"{summary} ({detail}).");
+                }
+            }
+            else
+            {
+                int currentHorses = currentMounts + currentWarHorses;
+                int targetQuota = settings.MinHorseReserve + settings.TargetHorseBuffer;
+                int deficit = targetQuota - currentHorses;
+                if (deficit <= 0)
+                    return;
+
+                boughtTotal = BuyHorseCategory(party, settlement, mainHero, settings, null, deficit);
+                if (boughtTotal > 0)
+                {
+                    string summary = $"Bought {boughtTotal} horses in {settlement.Name}";
+                    string detail = $"Quota: {targetQuota} (had {currentHorses})";
+                    SuiteDiagnostics.Record("SmartSteward", summary, detail);
+                    SuiteLogger.DebugLog($"{summary} ({detail}).");
+                }
+            }
+        }
+
+        private static int BuyHorseCategory(
+            MobileParty party,
+            Settlement settlement,
+            Hero mainHero,
+            Settings settings,
+            ItemCategory categoryFilter,
+            int deficit)
+        {
+            Func<ItemObject, bool> predicate = categoryFilter != null
+                ? (Func<ItemObject, bool>)(item => item.ItemCategory == categoryFilter)
+                : IsHorseCategory;
+            List<MarketItemEntry> horseEntries = CollectMarketItems(settlement.ItemRoster, party, settlement.Town, isSelling: false, predicate);
+            int bought = 0;
 
             foreach (MarketItemEntry entry in horseEntries)
             {
@@ -228,17 +310,11 @@ namespace BannerlordSmartSuite.SmartSteward
                     continue;
 
                 SellItemsAction.Apply(settlement.Party, party.Party, entry.Element, buyCount, settlement);
-                boughtHorses += buyCount;
+                bought += buyCount;
                 deficit -= buyCount;
             }
 
-            if (boughtHorses > 0)
-            {
-                string summary = $"Bought {boughtHorses} horses in {settlement.Name}";
-                string detail = $"Quota: {targetQuota} (had {currentHorses})";
-                SuiteDiagnostics.Record("SmartSteward", summary, detail);
-                SuiteLogger.DebugLog($"{summary} ({detail}).");
-            }
+            return bought;
         }
 
         private static void AutoSellLoot(MobileParty party, Settlement settlement, Settings settings)
@@ -246,7 +322,7 @@ namespace BannerlordSmartSuite.SmartSteward
             if (party.ItemRoster == null)
                 return;
 
-            Hero mainHero = CampaignSafe.MainHero ?? Hero.MainHero;
+            Hero mainHero = CampaignSafe.MainHero;
             Town town = settlement.Town;
             HashSet<string> lockedIds = CampaignSafe.GetLockedInventoryIds();
             var sellCandidates = new List<MarketItemEntry>();
@@ -256,6 +332,9 @@ namespace BannerlordSmartSuite.SmartSteward
                 ItemRosterElement element = party.ItemRoster.GetElementCopyAtIndex(i);
                 ItemObject item = element.EquipmentElement.Item;
                 if (item == null || element.Amount <= 0 || element.EquipmentElement.IsQuestItem)
+                    continue;
+
+                if (settings.AutoSellSkipCraftedWeapons && item.IsCraftedWeapon)
                     continue;
 
                 if (!IsSellableEquipmentType(item.ItemType))
@@ -280,6 +359,9 @@ namespace BannerlordSmartSuite.SmartSteward
 
                 sellCandidates.Add(new MarketItemEntry(element, unitPrice));
             }
+
+            // Sell highest-value eligible loot first when town gold is limited.
+            sellCandidates.Sort((a, b) => b.UnitPrice.CompareTo(a.UnitPrice));
 
             int totalSold = 0;
             int totalGold = 0;
@@ -311,12 +393,16 @@ namespace BannerlordSmartSuite.SmartSteward
             if (party.PrisonRoster == null || party.PrisonRoster.TotalManCount <= 0)
                 return;
 
+            int maxRansomTier = Settings.Instance.AutoRansomMaxTier;
             HashSet<string> lockedIds = CampaignSafe.GetLockedPrisonerIds();
             TroopRoster ransomRoster = TroopRoster.CreateDummyTroopRoster();
             for (int i = 0; i < party.PrisonRoster.Count; i++)
             {
                 TroopRosterElement element = party.PrisonRoster.GetElementCopyAtIndex(i);
                 if (element.Character == null || element.Character.IsHero || element.Number <= 0)
+                    continue;
+
+                if (element.Character.Tier > maxRansomTier)
                     continue;
 
                 // Prisoners locked in the party screen stay with the party.
@@ -330,16 +416,24 @@ namespace BannerlordSmartSuite.SmartSteward
                 return;
 
             int prisonerCount = ransomRoster.TotalManCount;
+            Hero mainHero = CampaignSafe.MainHero;
+            int goldBefore = mainHero != null ? mainHero.Gold : 0;
             SellPrisonersAction.ApplyForSelectedPrisoners(party.Party, settlement.Party, ransomRoster);
+            int goldEarned = mainHero != null ? Math.Max(0, mainHero.Gold - goldBefore) : 0;
 
             string summary = $"Ransomed {prisonerCount} prisoners in {settlement.Name}";
-            SuiteDiagnostics.Record("SmartSteward", summary);
-            SuiteLogger.DebugLog(summary);
+            string detail = mainHero != null ? $"Gold earned: {goldEarned}" : string.Empty;
+            SuiteDiagnostics.Record("SmartSteward", summary, detail);
+            SuiteLogger.DebugLog(detail.Length > 0 ? $"{summary} ({detail})." : summary);
         }
 
         private static void RecruitEligiblePrisoners(MobileParty party)
         {
             if (party.PrisonRoster == null || party.PrisonRoster.TotalManCount <= 0 || party.MemberRoster == null)
+                return;
+
+            Settings settings = Settings.Instance;
+            if (party.Morale < settings.AutoRecruitMinMorale)
                 return;
 
             int freeSlots = party.Party.PartySizeLimit - party.Party.NumberOfAllMembers;
@@ -356,9 +450,12 @@ namespace BannerlordSmartSuite.SmartSteward
                 prisonerSnapshot.Add(party.PrisonRoster.GetElementCopyAtIndex(i));
             }
 
+            // Recruit highest-tier prisoners first when party slots are limited.
+            prisonerSnapshot.Sort((a, b) => (b.Character?.Tier ?? 0).CompareTo(a.Character?.Tier ?? 0));
+
             HashSet<string> lockedIds = CampaignSafe.GetLockedPrisonerIds();
             int totalRecruited = 0;
-            var recruitedRoster = new FlattenedTroopRoster();
+            FlattenedTroopRoster recruitedRoster = null;
             foreach (TroopRosterElement element in prisonerSnapshot)
             {
                 if (freeSlots <= 0)
@@ -366,6 +463,9 @@ namespace BannerlordSmartSuite.SmartSteward
 
                 CharacterObject character = element.Character;
                 if (character == null || character.IsHero || element.Number <= 0)
+                    continue;
+
+                if (settings.AutoRecruitExcludeBandits && character.Occupation == Occupation.Bandit)
                     continue;
 
                 // Prisoners locked in the party screen are left as prisoners.
@@ -388,6 +488,7 @@ namespace BannerlordSmartSuite.SmartSteward
                 // Apply the same morale consequence vanilla applies when recruiting prisoners via the party screen.
                 party.RecentEventsMorale += model.GetPrisonerRecruitmentMoraleEffect(party.Party, character, toRecruit);
 
+                recruitedRoster ??= new FlattenedTroopRoster();
                 recruitedRoster.Add(character, toRecruit, woundedToMove);
                 freeSlots -= toRecruit;
                 totalRecruited += toRecruit;
@@ -404,10 +505,7 @@ namespace BannerlordSmartSuite.SmartSteward
                 {
                     SuiteLogger.DebugLog($"Prisoner recruitment event dispatch failed: {ex.Message}");
                 }
-            }
 
-            if (totalRecruited > 0)
-            {
                 string summary = $"Recruited {totalRecruited} compliant prisoners";
                 SuiteDiagnostics.Record("SmartSteward", summary, $"Free slots remaining: {freeSlots}");
                 SuiteLogger.DebugLog(summary);

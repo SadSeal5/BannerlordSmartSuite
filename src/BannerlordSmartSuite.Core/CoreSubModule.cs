@@ -21,18 +21,43 @@ namespace BannerlordSmartSuite.Core
             base.OnSubModuleLoad();
             try
             {
-                SuiteLogger.Log("Initializing BannerlordSmartSuite Core Kernel v1.5.0...");
-                SuiteDiagnostics.IsEnabledProvider = () => Settings.Instance == null || Settings.Instance.DiagnosticsEnabled;
+                SuiteLogger.Log("Initializing BannerlordSmartSuite Core Kernel v1.6.0...");
+                SuiteDiagnostics.IsEnabledProvider = () => Settings.Instance == null || (Settings.Instance.ModEnabled && Settings.Instance.DiagnosticsEnabled);
                 _harmony = new Harmony(HarmonyId);
                 _kernelContext = new KernelContext(_harmony);
 
-                PluginManager.Instance.DiscoverAndLoadPlugins(_kernelContext);
-                PluginManager.Instance.RegisterPatches(_harmony);
+                // Only load and patch enabled modules immediately if MCM has already loaded saved settings;
+                // otherwise defer until OnBeforeInitialModuleScreenSetAsRoot so disabled DLLs are never loaded.
+                if (Settings.TryGetLoadedInstance(out _))
+                {
+                    PluginManager.Instance.SyncEnabledPluginsAndPatches(_kernelContext);
+                }
+                else
+                {
+                    SuiteLogger.Log("Deferring module discovery until MCM settings are loaded.");
+                }
+
                 SuiteLogger.Log("BannerlordSmartSuite Core Kernel initialization complete.");
             }
             catch (Exception ex)
             {
                 SuiteLogger.Error("Critical error during CoreSubModule.OnSubModuleLoad:", ex);
+            }
+        }
+
+        protected override void OnBeforeInitialModuleScreenSetAsRoot()
+        {
+            base.OnBeforeInitialModuleScreenSetAsRoot();
+            try
+            {
+                if (_kernelContext != null)
+                {
+                    PluginManager.Instance.SyncEnabledPluginsAndPatches(_kernelContext);
+                }
+            }
+            catch (Exception ex)
+            {
+                SuiteLogger.Error("Error syncing plugins in OnBeforeInitialModuleScreenSetAsRoot:", ex);
             }
         }
 
@@ -43,6 +68,10 @@ namespace BannerlordSmartSuite.Core
             {
                 try
                 {
+                    if (_kernelContext != null)
+                    {
+                        PluginManager.Instance.SyncEnabledPluginsAndPatches(_kernelContext);
+                    }
                     PluginManager.Instance.RegisterCampaignBehaviors(campaignStarter);
                 }
                 catch (Exception ex)
@@ -77,6 +106,8 @@ namespace BannerlordSmartSuite.Core
             try
             {
                 PluginManager.Instance.OnSubModuleUnloaded();
+                SuiteDiagnostics.Clear();
+                SuiteDiagnostics.IsEnabledProvider = null;
                 _harmony?.UnpatchAll(HarmonyId);
             }
             catch (Exception ex)

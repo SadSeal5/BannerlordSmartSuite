@@ -140,12 +140,13 @@ namespace BannerlordSmartSuite.SmartGovernor
                 return;
             }
 
+            Hero mainHero = CampaignSafe.MainHero;
             List<Hero> candidates = CollectClanHeroes(playerClan);
             var eligibleHeroes = new List<Hero>();
 
             foreach (Hero hero in candidates)
             {
-                if (hero.PartyBelongedTo != mainParty || hero.GovernorOf != null)
+                if (!hero.IsActive || hero.PartyBelongedTo != mainParty || hero.GovernorOf != null)
                 {
                     continue;
                 }
@@ -160,13 +161,28 @@ namespace BannerlordSmartSuite.SmartGovernor
 
             if (eligibleHeroes.Count == 0)
             {
+                if (!respectManual && mainHero != null)
+                {
+                    foreach (PartyRole role in targetRoles)
+                    {
+                        Hero existingHolder = mainParty.GetRoleHolder(role);
+                        if (existingHolder != null && existingHolder != mainHero)
+                        {
+                            mainParty.RemovePartyRoleOfHero(existingHolder, role);
+                            SuiteDiagnostics.Record(
+                                "SmartGovernor",
+                                $"Cleared {existingHolder.Name} from {role} (no eligible companions)",
+                                $"Leader: {mainHero.Name}");
+                        }
+                    }
+                }
                 return;
             }
 
-            Hero mainHero = CampaignSafe.MainHero;
             int nRoles = targetRoles.Count;
             int nHeroes = eligibleHeroes.Count;
             float[,] scores = new float[nRoles, nHeroes];
+            float[,] rawScores = new float[nRoles, nHeroes];
             float[] leaderScores = new float[nRoles];
 
             for (int r = 0; r < nRoles; r++)
@@ -199,9 +215,15 @@ namespace BannerlordSmartSuite.SmartGovernor
                     bool isIncumbent = currentHolder == hero;
                     var input = new PartyRoleCandidateInput(roleKind, skillLevel, attrLevel, perkCount, isIncumbent);
                     float candidateScore = GovernorScoring.ScorePartyRole(in input);
-                    scores[r, h] = (mainHero == null || GovernorScoring.ShouldAssignCompanionOverLeader(candidateScore, leaderBaseline))
+                    rawScores[r, h] = candidateScore;
+
+                    // When unassigned roles fall back to MainHero, maximize the net gain over MainHero
+                    // rather than raw score so limited companions cover the largest gaps first.
+                    scores[r, h] = mainHero == null
                         ? candidateScore
-                        : -1f;
+                        : (GovernorScoring.ShouldAssignCompanionOverLeader(candidateScore, leaderBaseline)
+                            ? candidateScore - leaderBaseline
+                            : -1f);
                 }
             }
 
@@ -261,7 +283,9 @@ namespace BannerlordSmartSuite.SmartGovernor
                 SuiteDiagnostics.Record(
                     "SmartGovernor",
                     $"Assigned {assignedHero.Name} as {role}",
-                    $"Score: {scores[r, heroIdx]:F1}");
+                    mainHero != null
+                        ? $"Score: {rawScores[r, heroIdx]:F1} (gain over leader: +{scores[r, heroIdx]:F1})"
+                        : $"Score: {rawScores[r, heroIdx]:F1}");
             }
         }
 
@@ -515,6 +539,132 @@ namespace BannerlordSmartSuite.SmartGovernor
             }
         }
 
+        [Flags]
+        private enum GovernorPerkFlags
+        {
+            None = 0,
+            Loyalty = 1,
+            Food = 2,
+            Construction = 4,
+            Prosperity = 8
+        }
+
+        private readonly struct CachedGovernorPerk
+        {
+            public CachedGovernorPerk(PerkObject perk, GovernorPerkFlags flags)
+            {
+                Perk = perk;
+                Flags = flags;
+            }
+
+            public PerkObject Perk { get; }
+            public GovernorPerkFlags Flags { get; }
+        }
+
+        private static WeakReference<Campaign> _perkCacheCampaignRef;
+        private static string _perkCacheLanguageKey;
+        private static Dictionary<PartyRole, PerkObject[]> _partyRolePerksCache;
+        private static CachedGovernorPerk[] _governorPerksCache;
+
+        private static void EnsurePerkCaches()
+        {
+            Campaign current = Campaign.Current;
+            string langKey = BannerlordSmartSuite.Core.Localization.SuiteLocalization.IsTurkish() ? "tr" : "en";
+            if (_partyRolePerksCache != null
+                && _governorPerksCache != null
+                && string.Equals(_perkCacheLanguageKey, langKey, StringComparison.Ordinal)
+                && _perkCacheCampaignRef != null
+                && _perkCacheCampaignRef.TryGetTarget(out Campaign cached)
+                && cached == current)
+            {
+                return;
+            }
+
+            var roleLists = new Dictionary<PartyRole, List<PerkObject>>();
+            var govList = new List<CachedGovernorPerk>();
+
+            if (PerkObject.All != null)
+            {
+                foreach (PerkObject perk in PerkObject.All)
+                {
+                    if (perk == null)
+                        continue;
+
+                    if (perk.PrimaryRole != PartyRole.None && perk.PrimaryRole != PartyRole.Governor)
+                    {
+                        if (!roleLists.TryGetValue(perk.PrimaryRole, out List<PerkObject> list))
+                        {
+                            list = new List<PerkObject>();
+                            roleLists[perk.PrimaryRole] = list;
+                        }
+                        list.Add(perk);
+                    }
+                    if (perk.SecondaryRole != PartyRole.None
+                        && perk.SecondaryRole != PartyRole.Governor
+                        && perk.SecondaryRole != perk.PrimaryRole)
+                    {
+                        if (!roleLists.TryGetValue(perk.SecondaryRole, out List<PerkObject> list))
+                        {
+                            list = new List<PerkObject>();
+                            roleLists[perk.SecondaryRole] = list;
+                        }
+                        list.Add(perk);
+                    }
+
+                    bool isPrimaryGov = perk.PrimaryRole == PartyRole.Governor;
+                    bool isSecondaryGov = perk.SecondaryRole == PartyRole.Governor;
+                    if (isPrimaryGov || isSecondaryGov)
+                    {
+                        string desc = string.Empty;
+                        if (isPrimaryGov && perk.PrimaryDescription != null)
+                            desc += " " + perk.PrimaryDescription.ToString();
+                        if (isSecondaryGov && perk.SecondaryDescription != null)
+                            desc += " " + perk.SecondaryDescription.ToString();
+
+                        string lower = GovernorScoring.NormalizeForKeywordMatch(desc);
+                        GovernorPerkFlags flags = GovernorPerkFlags.None;
+
+                        if (ContainsAny(lower, "loyalty", "sadakat"))
+                            flags |= GovernorPerkFlags.Loyalty;
+                        if (ContainsAny(lower, "food", "granary", "yiyecek", "tahıl", "erzak"))
+                            flags |= GovernorPerkFlags.Food;
+                        if (ContainsAny(lower, "construction", "build", "inşaat", "yapı", "yapi"))
+                            flags |= GovernorPerkFlags.Construction;
+                        if (ContainsAny(lower, "prosperity", "tariff", "tax", "refah", "vergi"))
+                            flags |= GovernorPerkFlags.Prosperity;
+
+                        if (flags == GovernorPerkFlags.None && perk.Skill != null)
+                        {
+                            if (perk.Skill == DefaultSkills.Leadership || perk.Skill == DefaultSkills.Charm)
+                                flags |= GovernorPerkFlags.Loyalty;
+                            else if (perk.Skill == DefaultSkills.Engineering)
+                                flags |= GovernorPerkFlags.Construction;
+                            else if (perk.Skill == DefaultSkills.Steward)
+                                flags |= GovernorPerkFlags.Food;
+                            else if (perk.Skill == DefaultSkills.Trade)
+                                flags |= GovernorPerkFlags.Prosperity;
+                        }
+
+                        if (flags != GovernorPerkFlags.None)
+                        {
+                            govList.Add(new CachedGovernorPerk(perk, flags));
+                        }
+                    }
+                }
+            }
+
+            var roleArrays = new Dictionary<PartyRole, PerkObject[]>(roleLists.Count);
+            foreach (KeyValuePair<PartyRole, List<PerkObject>> kvp in roleLists)
+            {
+                roleArrays[kvp.Key] = kvp.Value.ToArray();
+            }
+
+            _partyRolePerksCache = roleArrays;
+            _governorPerksCache = govList.ToArray();
+            _perkCacheLanguageKey = langKey;
+            _perkCacheCampaignRef = current != null ? new WeakReference<Campaign>(current) : null;
+        }
+
         private static int CountMatchingPartyRolePerks(Hero hero, PartyRole role)
         {
             if (hero == null || PerkObject.All == null)
@@ -522,15 +672,16 @@ namespace BannerlordSmartSuite.SmartGovernor
                 return 0;
             }
 
-            int count = 0;
-            foreach (PerkObject perk in PerkObject.All)
+            EnsurePerkCaches();
+            if (!_partyRolePerksCache.TryGetValue(role, out PerkObject[] perks))
             {
-                if (perk == null || !hero.GetPerkValue(perk))
-                {
-                    continue;
-                }
+                return 0;
+            }
 
-                if (perk.PrimaryRole == role || perk.SecondaryRole == role)
+            int count = 0;
+            for (int i = 0; i < perks.Length; i++)
+            {
+                if (hero.GetPerkValue(perks[i]))
                 {
                     count++;
                 }
@@ -547,73 +698,23 @@ namespace BannerlordSmartSuite.SmartGovernor
                 return summary;
             }
 
-            foreach (PerkObject perk in PerkObject.All)
+            EnsurePerkCaches();
+            for (int i = 0; i < _governorPerksCache.Length; i++)
             {
-                if (perk == null || !hero.GetPerkValue(perk))
+                CachedGovernorPerk entry = _governorPerksCache[i];
+                if (!hero.GetPerkValue(entry.Perk))
                 {
                     continue;
                 }
 
-                bool isPrimaryGov = perk.PrimaryRole == PartyRole.Governor;
-                bool isSecondaryGov = perk.SecondaryRole == PartyRole.Governor;
-                if (!isPrimaryGov && !isSecondaryGov)
-                {
-                    continue;
-                }
-
-                string desc = string.Empty;
-                if (isPrimaryGov && perk.PrimaryDescription != null)
-                {
-                    desc += " " + perk.PrimaryDescription.ToString();
-                }
-                if (isSecondaryGov && perk.SecondaryDescription != null)
-                {
-                    desc += " " + perk.SecondaryDescription.ToString();
-                }
-
-                string lower = GovernorScoring.NormalizeForKeywordMatch(desc);
-                bool matchedAny = false;
-
-                if (ContainsAny(lower, "loyalty", "sadakat"))
-                {
+                if ((entry.Flags & GovernorPerkFlags.Loyalty) != 0)
                     summary.LoyaltyPerks++;
-                    matchedAny = true;
-                }
-                if (ContainsAny(lower, "food", "granary", "yiyecek", "tahıl", "erzak"))
-                {
+                if ((entry.Flags & GovernorPerkFlags.Food) != 0)
                     summary.FoodPerks++;
-                    matchedAny = true;
-                }
-                if (ContainsAny(lower, "construction", "build", "inşaat", "yapı"))
-                {
+                if ((entry.Flags & GovernorPerkFlags.Construction) != 0)
                     summary.ConstructionPerks++;
-                    matchedAny = true;
-                }
-                if (ContainsAny(lower, "prosperity", "tariff", "tax", "refah", "vergi"))
-                {
+                if ((entry.Flags & GovernorPerkFlags.Prosperity) != 0)
                     summary.ProsperityPerks++;
-                    matchedAny = true;
-                }
-
-                if (!matchedAny && perk.Skill != null)
-                {
-                    if (perk.Skill == DefaultSkills.Leadership || perk.Skill == DefaultSkills.Charm)
-                    {
-                        summary.LoyaltyPerks++;
-                    }
-                    else if (perk.Skill == DefaultSkills.Engineering)
-                    {
-                        summary.ConstructionPerks++;
-                    }
-                    else if (perk.Skill == DefaultSkills.Steward)
-                    {
-                        summary.FoodPerks++;
-                    }
-                    else if (perk.Skill == DefaultSkills.Trade)
-                    {
-                        summary.ProsperityPerks++;
-                    }
-                }
             }
 
             return summary;

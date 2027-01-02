@@ -17,6 +17,9 @@ namespace BannerlordSmartSuite.AutoSettlement
             if (town == null || town.Buildings == null || !Settings.Instance.ModEnabled || !Settings.Instance.AutoSettlementBuilderEnabled)
                 return;
 
+            if (town.Settlement != null && (town.Settlement.IsUnderSiege || town.Settlement.SiegeEvent != null))
+                return;
+
             try
             {
                 Building targetDaily = town.IsCastle
@@ -155,7 +158,10 @@ namespace BannerlordSmartSuite.AutoSettlement
             float threshold = Settings.Instance.LoyaltyCriticalThreshold;
             if (IsLoyaltyDailyProject(town.CurrentDefaultBuilding))
             {
-                return town.Loyalty < threshold + Settings.Instance.DailyProjectHysteresis;
+                float exitThreshold = Math.Min(
+                    RebellionPausePolicy.MaxResumeAboveLoyalty,
+                    threshold + Math.Max(0f, Settings.Instance.DailyProjectHysteresis));
+                return town.Loyalty <= exitThreshold;
             }
 
             return town.Loyalty < threshold;
@@ -164,17 +170,13 @@ namespace BannerlordSmartSuite.AutoSettlement
         private static bool ShouldUseFoodDailyProject(Town town)
         {
             float threshold = Settings.Instance.FoodDeficitThreshold;
-            bool negativeTrendLowStock = town.FoodChange < 0f && town.FoodStocks < 50f;
             bool isFoodCurrent = town.IsCastle
                 ? IsCastleFoodDailyProject(town.CurrentDefaultBuilding)
                 : IsTownFoodDailyProject(town.CurrentDefaultBuilding);
+            float hysteresis = isFoodCurrent ? Math.Max(0f, Settings.Instance.DailyProjectHysteresis) : 0f;
+            bool negativeTrendLowStock = town.FoodChange < 0f && town.FoodStocks < Math.Max(threshold + hysteresis, 50f);
 
-            if (isFoodCurrent)
-            {
-                return town.FoodStocks < threshold + Settings.Instance.DailyProjectHysteresis || negativeTrendLowStock;
-            }
-
-            return town.FoodStocks < threshold || negativeTrendLowStock;
+            return town.FoodStocks < threshold + hysteresis || negativeTrendLowStock;
         }
 
         private static bool IsLoyaltyDailyProject(Building building)

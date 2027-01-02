@@ -586,7 +586,8 @@ namespace BannerlordSmartSuite.SmartTroop
             while (queue.Count > 0)
             {
                 var (node, depth) = queue.Dequeue();
-                float nodeScore = ComputeNodeScore(node, deficits, settings);
+                float depthMultiplier = depth <= 1 ? 1f : (float)Math.Pow(LookaheadDescendantWeight, depth - 1);
+                float nodeScore = ComputeNodeScore(node, deficits, settings) * depthMultiplier;
                 if (nodeScore > bestDescendantScore)
                 {
                     bestDescendantScore = nodeScore;
@@ -739,7 +740,7 @@ namespace BannerlordSmartSuite.SmartTroop
             {
                 ItemRosterElement element = party.ItemRoster.GetElementCopyAtIndex(i);
                 ItemObject item = element.EquipmentElement.Item;
-                if (item != null && item.ItemCategory == category)
+                if (item != null && item.ItemCategory == category && element.Amount > 0 && !element.EquipmentElement.IsQuestItem)
                 {
                     if (respectLocked && CampaignSafe.IsItemLocked(lockedItemIds, element.EquipmentElement))
                     {
@@ -763,7 +764,7 @@ namespace BannerlordSmartSuite.SmartTroop
             {
                 ItemRosterElement el = party.ItemRoster.GetElementCopyAtIndex(i);
                 ItemObject item = el.EquipmentElement.Item;
-                if (item != null && item.ItemCategory == category && el.Amount > 0)
+                if (item != null && item.ItemCategory == category && el.Amount > 0 && !el.EquipmentElement.IsQuestItem)
                 {
                     if (respectLocked && CampaignSafe.IsItemLocked(lockedItemIds, el.EquipmentElement))
                     {
@@ -843,9 +844,10 @@ namespace BannerlordSmartSuite.SmartTroop
             {
                 return model.CanPartyUpgradeTroopToTarget(party, troop, target);
             }
-            catch
+            catch (Exception ex)
             {
-                return true;
+                SuiteLogger.DebugLog($"CanPartyUpgradeTroopToTarget failed for '{troop?.StringId}' -> '{target?.StringId}': {ex.Message}");
+                return false;
             }
         }
     }

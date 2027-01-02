@@ -90,16 +90,17 @@ namespace BannerlordSmartSuite.Core.Algorithms
             double[] v = new double[dim + 1];
             int[] p = new int[dim + 1];
             int[] way = new int[dim + 1];
+            double[] minv = new double[dim + 1];
+            bool[] used = new bool[dim + 1];
 
             for (int i = 1; i <= dim; i++)
             {
                 p[0] = i;
                 int j0 = 0;
-                double[] minv = new double[dim + 1];
-                bool[] used = new bool[dim + 1];
                 for (int j = 0; j <= dim; j++)
                 {
                     minv[j] = double.PositiveInfinity;
+                    used[j] = false;
                 }
 
                 do

@@ -1,6 +1,6 @@
-# Bannerlord Smart Suite (`v1.5.0`)
+# Bannerlord Smart Suite (`v1.6.0`)
 
-A single-module quality-of-life suite for **Mount & Blade II: Bannerlord**, configurable in-game via **MCM v5 (Mod Configuration Menu)** with automatic English and Turkish localization (`Auto`, `English`, `Türkçe`).
+A modular, plugin-based quality-of-life suite for **Mount & Blade II: Bannerlord**, configurable in-game via **MCM v5 (Mod Configuration Menu)** with automatic English and Turkish localization (`Auto`, `English`, `Türkçe`). Disabled modules are **never loaded into memory, never patched with Harmony, and never register campaign or mission behaviors**.
 
 1. **Smart Captain**: Global optimal captain-to-formation assignment during deployment and mid-battle succession.
 2. **Auto Settlement Builder**: Autonomous fief construction queue and daily project management.
@@ -10,6 +10,13 @@ A single-module quality-of-life suite for **Mount & Blade II: Bannerlord**, conf
 6. **Smart Steward**: Automated town provisioning, mount stocking, low-tier loot selling, and prisoner management.
 7. **Smart Companion**: Automated companion armor/mount equipping and attribute/focus point allocation by archetype.
 8. **Diagnostics**: In-memory decision log and `Ctrl + Shift + D` campaign overlay across all suite modules.
+9. **Smart Smithing**: Stamina-aware low-tier weapon smelting and charcoal refining in friendly towns.
+10. **Smart Trade**: Market bargain alerts and daily workshop profitability monitoring.
+11. **Smart Garrison**: Automatic border/interior and wartime/peacetime garrison wage budget tuning.
+12. **Smart Diplomacy**: War/peace diagnostics, held lord prisoner reminders, and low-influence alerts.
+13. **Smart Arena**: Active tournament and prize value notifications on town entry.
+14. **Smart Recruit**: Automated noble/culture-aware volunteer recruiting with gold and party-size reserves.
+15. **Smart Logistics**: Cooldown-throttled alerts for food runway, wounded ratio, morale, overburdened state, and gold runway.
 
 ---
 

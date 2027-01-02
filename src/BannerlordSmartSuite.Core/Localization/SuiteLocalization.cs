@@ -34,14 +34,7 @@ namespace BannerlordSmartSuite.Core.Localization
             try
             {
                 string gameLang = ReadBannerlordConfigLanguage();
-                if (string.IsNullOrEmpty(gameLang))
-                {
-                    return false;
-                }
-
-                return string.Equals(gameLang, "Türkçe", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(gameLang, "Turkish", StringComparison.OrdinalIgnoreCase)
-                    || gameLang.StartsWith("tr", StringComparison.OrdinalIgnoreCase);
+                return IsTurkishLanguageTag(gameLang);
             }
             catch
             {
@@ -49,12 +42,26 @@ namespace BannerlordSmartSuite.Core.Localization
             }
         }
 
-        private static PropertyInfo _cachedLanguageProperty;
-        private static bool _languagePropertyResolved;
+        public static bool IsTurkishLanguageTag(string gameLang)
+        {
+            if (string.IsNullOrEmpty(gameLang))
+            {
+                return false;
+            }
+
+            return string.Equals(gameLang, "Türkçe", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(gameLang, "Turkish", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(gameLang, "tr", StringComparison.OrdinalIgnoreCase)
+                || gameLang.StartsWith("tr-", StringComparison.OrdinalIgnoreCase)
+                || gameLang.StartsWith("tr_", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static volatile Func<string> _cachedLanguageGetter;
 
         private static string ReadBannerlordConfigLanguage()
         {
-            if (!_languagePropertyResolved)
+            Func<string> getter = _cachedLanguageGetter;
+            if (getter == null)
             {
                 foreach (string typeName in BannerlordConfigTypeNames)
                 {
@@ -64,18 +71,35 @@ namespace BannerlordSmartSuite.Core.Localization
                         continue;
                     }
 
-                    PropertyInfo prop = configType.GetProperty("Language", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-                    if (prop != null)
+                    PropertyInfo candidate = configType.GetProperty("Language", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                    if (candidate == null)
                     {
-                        _cachedLanguageProperty = prop;
-                        break;
+                        continue;
                     }
-                }
 
-                _languagePropertyResolved = true;
+                    MethodInfo getMethod = candidate.GetGetMethod(nonPublic: true);
+                    if (getMethod != null)
+                    {
+                        try
+                        {
+                            getter = (Func<string>)Delegate.CreateDelegate(typeof(Func<string>), getMethod);
+                        }
+                        catch
+                        {
+                            getter = () => candidate.GetValue(null) as string;
+                        }
+                    }
+                    else
+                    {
+                        getter = () => candidate.GetValue(null) as string;
+                    }
+
+                    _cachedLanguageGetter = getter;
+                    break;
+                }
             }
 
-            return _cachedLanguageProperty?.GetValue(null) as string;
+            return getter?.Invoke();
         }
     }
 }

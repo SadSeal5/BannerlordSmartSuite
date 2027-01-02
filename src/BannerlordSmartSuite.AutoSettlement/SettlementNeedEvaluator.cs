@@ -108,30 +108,32 @@ namespace BannerlordSmartSuite.AutoSettlement
 
         private static void PauseQueue(Town town, RebellionPauseStore pauseStore)
         {
+            string settlementId = town.Settlement?.StringId;
+            if (pauseStore == null || !RebellionPauseStore.IsValidId(settlementId))
+            {
+                return;
+            }
+
             if (town.BuildingsInProgress.Count == 0)
             {
                 // Nothing to move aside, but remember the pause so the 25-35 band holds auto-queueing
                 // until loyalty has really recovered (otherwise construction would restart at 25).
-                if (pauseStore != null && !pauseStore.HasPaused(town.Settlement?.StringId))
+                if (!pauseStore.HasPaused(settlementId))
                 {
-                    pauseStore.Pause(town.Settlement?.StringId, new string[0]);
+                    pauseStore.Pause(settlementId, Array.Empty<string>());
                 }
 
                 return;
             }
 
             int pausedCount = town.BuildingsInProgress.Count;
-            if (pauseStore != null)
-            {
-                // Remember the queue (including manual choices) so it can be resumed once loyalty recovers.
-                // Construction progress is stored on each Building, so nothing already built is lost.
-                pauseStore.Pause(
-                    town.Settlement?.StringId,
-                    town.BuildingsInProgress
-                        .Where(b => b?.BuildingType != null)
-                        .Select(b => b.BuildingType.StringId)
-                        .ToList());
-            }
+            // Remember the queue (including manual choices) so it can be resumed once loyalty recovers.
+            // Construction progress is stored on each Building, so nothing already built is lost.
+            pauseStore.Pause(
+                settlementId,
+                town.BuildingsInProgress
+                    .Where(b => b?.BuildingType != null)
+                    .Select(b => b.BuildingType.StringId));
 
             town.BuildingsInProgress.Clear();
             SuiteDiagnostics.Record(
@@ -141,11 +143,15 @@ namespace BannerlordSmartSuite.AutoSettlement
 
             if (Settings.Instance.SettlementNotificationsEnabled)
             {
-                string pauseMessage = SuiteLocalization.Select(
-                    $"[Smart Settlement] Construction paused at {town.Name} to address rebellion risk (Loyalty: {town.Loyalty:F0}). It will resume automatically once loyalty recovers.",
-                    $"[Smart Settlement] İsyan riskini önlemek için {town.Name} inşaatları duraklatıldı (Sadakat: {town.Loyalty:F0}). Sadakat toparlanınca otomatik olarak devam edecek."
-                );
-                InformationManager.DisplayMessage(new InformationMessage(pauseMessage, Color.FromUint(0xFFFF4500)));
+                try
+                {
+                    string pauseMessage = SuiteLocalization.Select(
+                        $"[Smart Suite] Construction paused at {town.Name} to address rebellion risk (Loyalty: {town.Loyalty:F0}). It will resume automatically once loyalty recovers.",
+                        $"[Smart Suite] İsyan riskini önlemek için {town.Name} inşaatları duraklatıldı (Sadakat: {town.Loyalty:F0}). Sadakat toparlanınca otomatik olarak devam edecek."
+                    );
+                    InformationManager.DisplayMessage(new InformationMessage(pauseMessage, Color.FromUint(0xFFFF4500)));
+                }
+                catch { }
             }
         }
 
@@ -155,7 +161,11 @@ namespace BannerlordSmartSuite.AutoSettlement
         /// </summary>
         public static void RestorePausedQueue(Town town, RebellionPauseStore pauseStore)
         {
-            if (town == null || pauseStore == null || !pauseStore.TryTake(town.Settlement?.StringId, out var pausedIds))
+            if (town == null || pauseStore == null || town.Buildings == null || town.BuildingsInProgress == null)
+                return;
+
+            string settlementId = town.Settlement?.StringId;
+            if (!pauseStore.TryTake(settlementId, out var pausedIds))
                 return;
 
             try
@@ -196,15 +206,21 @@ namespace BannerlordSmartSuite.AutoSettlement
 
                 if (Settings.Instance.SettlementNotificationsEnabled)
                 {
-                    string resumeMessage = SuiteLocalization.Select(
-                        $"[Smart Settlement] Rebellion risk has passed at {town.Name}; the paused construction queue was resumed (Loyalty: {town.Loyalty:F0}).",
-                        $"[Smart Settlement] {town.Name} için isyan riski geçti; duraklatılan inşaat kuyruğu devam ediyor (Sadakat: {town.Loyalty:F0})."
-                    );
-                    InformationManager.DisplayMessage(new InformationMessage(resumeMessage, Color.FromUint(0xFF32CD32)));
+                    try
+                    {
+                        string resumeMessage = SuiteLocalization.Select(
+                            $"[Smart Suite] Rebellion risk has passed at {town.Name}; the paused construction queue was resumed (Loyalty: {town.Loyalty:F0}).",
+                            $"[Smart Suite] {town.Name} için isyan riski geçti; duraklatılan inşaat kuyruğu devam ediyor (Sadakat: {town.Loyalty:F0})."
+                        );
+                        InformationManager.DisplayMessage(new InformationMessage(resumeMessage, Color.FromUint(0xFF32CD32)));
+                    }
+                    catch { }
                 }
             }
             catch (Exception ex)
             {
+                // Restore the saved queue IDs so a transient error does not permanently lose them.
+                pauseStore.Pause(settlementId, pausedIds);
                 SuiteLogger.Error($"Error resuming paused construction queue for '{town.Name}'.", ex);
             }
         }
@@ -281,7 +297,7 @@ namespace BannerlordSmartSuite.AutoSettlement
 
         private static void TryAutoBoostConstructionFund(Town town)
         {
-            Hero mainHero = CampaignSafe.MainHero ?? Hero.MainHero;
+            Hero mainHero = CampaignSafe.MainHero;
             if (!Settings.Instance.AutoBoostConstructionFund || mainHero == null)
                 return;
 

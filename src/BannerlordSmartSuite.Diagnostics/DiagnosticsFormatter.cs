@@ -24,7 +24,7 @@ namespace BannerlordSmartSuite.Diagnostics
                 : $"Recent {entries.Count} diagnostic entries:");
             sb.AppendLine();
 
-            foreach (DiagnosticEntry entry in entries.OrderBy(e => e.Timestamp).ThenBy(e => e.Sequence))
+            foreach (DiagnosticEntry entry in entries.OrderBy(e => e.Sequence).ThenBy(e => e.Timestamp))
             {
                 string time = entry.Timestamp.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
                 string module = string.IsNullOrWhiteSpace(entry.Module)
@@ -36,7 +36,11 @@ namespace BannerlordSmartSuite.Diagnostics
 
                 if (!string.IsNullOrWhiteSpace(entry.Detail))
                 {
-                    sb.Append("  ").AppendLine(entry.Detail);
+                    string indented = entry.Detail
+                        .Replace("\r\n", "\n")
+                        .Replace("\r", "\n")
+                        .Replace("\n", Environment.NewLine + "  ");
+                    sb.Append("  ").AppendLine(indented);
                 }
             }
 

@@ -18,6 +18,39 @@ namespace BannerlordSmartSuite.AutoSettlement
         {
             CampaignEvents.DailyTickSettlementEvent.AddNonSerializedListener(this, OnDailyTickSettlement);
             CampaignEvents.OnBuildingLevelChangedEvent.AddNonSerializedListener(this, OnBuildingLevelChanged);
+            CampaignEvents.OnSettlementOwnerChangedEvent.AddNonSerializedListener(this, OnSettlementOwnerChanged);
+        }
+
+        private void OnSettlementOwnerChanged(Settlement settlement, bool openToClaim, Hero newOwner, Hero oldOwner, Hero capturerHero, TaleWorlds.CampaignSystem.Actions.ChangeOwnerOfSettlementAction.ChangeOwnerOfSettlementDetail detail)
+        {
+            if (settlement == null || !settlement.IsFortification || settlement.Town == null)
+                return;
+
+            Clan playerClan = CampaignSafe.PlayerClan;
+            if (playerClan == null)
+                return;
+
+            if (newOwner?.Clan != playerClan)
+            {
+                if (_pauseStore.Count > 0)
+                {
+                    _pauseStore.Remove(settlement.StringId);
+                }
+                return;
+            }
+
+            if (!Settings.Instance.ModEnabled || !Settings.Instance.AutoSettlementBuilderEnabled)
+                return;
+
+            try
+            {
+                SettlementNeedEvaluator.EvaluateAndEnqueue(settlement.Town, _pauseStore);
+                DailyProjectEvaluator.EvaluateDailyProject(settlement.Town, _pauseStore.HasPaused(settlement.StringId));
+            }
+            catch (Exception ex)
+            {
+                SuiteLogger.Error($"Error in OnSettlementOwnerChanged for '{settlement.Name}'.", ex);
+            }
         }
 
         private void OnDailyTickSettlement(Settlement settlement)
@@ -29,7 +62,10 @@ namespace BannerlordSmartSuite.AutoSettlement
             if (playerClan == null || settlement.OwnerClan != playerClan)
             {
                 // The fief was lost: a queue paused for rebellion risk no longer belongs to the player.
-                _pauseStore.Remove(settlement.StringId);
+                if (_pauseStore.Count > 0)
+                {
+                    _pauseStore.Remove(settlement.StringId);
+                }
                 return;
             }
 

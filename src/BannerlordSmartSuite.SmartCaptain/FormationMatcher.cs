@@ -1,4 +1,4 @@
-﻿using BannerlordSmartSuite.Core.Algorithms;
+using BannerlordSmartSuite.Core.Algorithms;
 using BannerlordSmartSuite.Core.Config;
 using BannerlordSmartSuite.Core.Logging;
 using HarmonyLib;
@@ -49,6 +49,7 @@ namespace BannerlordSmartSuite.SmartCaptain
                 }
             }
 
+            var seenHeroes = new HashSet<OrderOfBattleHeroItemVM>();
             foreach (var heroItem in allHeroes)
             {
                 if (heroItem == null || heroItem.IsDisabled || heroItem.IsAssignedBeforePlayer || lockedHeroes.Contains(heroItem))
@@ -57,7 +58,7 @@ namespace BannerlordSmartSuite.SmartCaptain
                 if (!optimizeMainHero && heroItem.IsMainHero)
                     continue;
 
-                if (!availableHeroes.Contains(heroItem))
+                if (seenHeroes.Add(heroItem))
                     availableHeroes.Add(heroItem);
             }
 
@@ -65,6 +66,15 @@ namespace BannerlordSmartSuite.SmartCaptain
             int nHeroes = availableHeroes.Count;
             if (nFormations == 0 || nHeroes == 0)
                 return result;
+
+            var extractedHeroes = new Hero[nHeroes];
+            var hasBanners = new bool[nHeroes];
+            for (int h = 0; h < nHeroes; h++)
+            {
+                var heroItem = availableHeroes[h];
+                extractedHeroes[h] = ExtractHero(heroItem);
+                hasBanners[h] = heroItem.BannerOfHero != null;
+            }
 
             float[,] scores = new float[nFormations, nHeroes];
             for (int f = 0; f < nFormations; f++)
@@ -77,10 +87,8 @@ namespace BannerlordSmartSuite.SmartCaptain
 
                 for (int h = 0; h < nHeroes; h++)
                 {
-                    var heroItem = availableHeroes[h];
-                    Hero hero = ExtractHero(heroItem);
-                    bool hasBanner = heroItem.BannerOfHero != null;
-                    scores[f, h] = CaptainScoringEngine.ScoreHeroOrAgent(hero, heroItem.Agent, fClass, mix, hasBanner);
+                    scores[f, h] = CaptainScoringEngine.ScoreHeroOrAgent(
+                        extractedHeroes[h], availableHeroes[h].Agent, fClass, mix, hasBanners[h]);
                 }
             }
 
@@ -184,6 +192,11 @@ namespace BannerlordSmartSuite.SmartCaptain
             return HungarianSolver.SolveMaxAssignment(scoreMatrix, nRows, nCols, 0f);
         }
 
+        private static readonly System.Reflection.PropertyInfo HeroProp = AccessTools.Property(typeof(OrderOfBattleHeroItemVM), "Hero");
+        private static readonly System.Reflection.FieldInfo HeroField = AccessTools.Field(typeof(OrderOfBattleHeroItemVM), "_hero");
+        private static readonly System.Reflection.PropertyInfo CharacterProp = AccessTools.Property(typeof(OrderOfBattleHeroItemVM), "Character");
+        private static readonly System.Reflection.FieldInfo CharacterField = AccessTools.Field(typeof(OrderOfBattleHeroItemVM), "_character");
+
         private static Hero ExtractHero(OrderOfBattleHeroItemVM heroItem)
         {
             if (heroItem == null)
@@ -194,14 +207,13 @@ namespace BannerlordSmartSuite.SmartCaptain
 
             try
             {
-                var traverse = Traverse.Create(heroItem);
-                Hero hero = traverse.Property("Hero")?.GetValue<Hero>()
-                    ?? traverse.Field("_hero")?.GetValue<Hero>();
+                Hero hero = (HeroProp?.GetValue(heroItem) as Hero)
+                    ?? (HeroField?.GetValue(heroItem) as Hero);
                 if (hero != null)
                     return hero;
 
-                var character = traverse.Property("Character")?.GetValue<BasicCharacterObject>()
-                    ?? traverse.Field("_character")?.GetValue<BasicCharacterObject>();
+                var character = (CharacterProp?.GetValue(heroItem) as BasicCharacterObject)
+                    ?? (CharacterField?.GetValue(heroItem) as BasicCharacterObject);
                 if (character is CharacterObject charObj)
                     return charObj.HeroObject;
             }

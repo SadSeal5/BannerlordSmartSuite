@@ -14,6 +14,8 @@ namespace BannerlordSmartSuite.SmartCaptain
     public class SmartCaptainMissionBehavior : MissionBehavior
     {
         private bool _initialAutoAssignDone = false;
+        private bool _missionExclusionCached = false;
+        private bool _missionExcluded = false;
 
         public override MissionBehaviorType BehaviorType => MissionBehaviorType.Other;
 
@@ -22,6 +24,8 @@ namespace BannerlordSmartSuite.SmartCaptain
             base.OnBehaviorInitialize();
             OrderOfBattlePatch.OrderOfBattleRanThisMission = false;
             _initialAutoAssignDone = false;
+            _missionExclusionCached = false;
+            _missionExcluded = false;
         }
 
         public override void OnDeploymentFinished()
@@ -155,7 +159,7 @@ namespace BannerlordSmartSuite.SmartCaptain
                         string message = SuiteLocalization.Select(
                             $"{affectedAgent.Name} fell! {nextCaptain.Name} has assumed command of the {formation.PhysicalClass} formation.",
                             $"{affectedAgent.Name} düştü! {nextCaptain.Name}, {formation.PhysicalClass} formasyonunun komutasını devraldı.");
-                        InformationManager.DisplayMessage(new InformationMessage(message, Color.FromUint(0xFFD700FF)));
+                        InformationManager.DisplayMessage(new InformationMessage(message, Color.FromUint(0xFFFFD700)));
                     }
                     catch { }
                 }
@@ -171,15 +175,17 @@ namespace BannerlordSmartSuite.SmartCaptain
             base.OnEndMission();
             OrderOfBattlePatch.OrderOfBattleRanThisMission = false;
             _initialAutoAssignDone = false;
+            _missionExclusionCached = false;
+            _missionExcluded = false;
         }
 
         internal static bool IsExcludedMission(Mission mission)
         {
-            if (!Settings.Instance.ExcludeCivilianAndArenaMissions)
-                return false;
-
             if (mission == null)
                 return true;
+
+            if (!Settings.Instance.ExcludeCivilianAndArenaMissions)
+                return false;
 
             if (!mission.IsFieldBattle
                 && !mission.IsSiegeBattle
@@ -212,7 +218,16 @@ namespace BannerlordSmartSuite.SmartCaptain
 
         private bool ShouldSkipMission()
         {
-            return IsExcludedMission(Mission.Current ?? Mission);
+            if (!Settings.Instance.ExcludeCivilianAndArenaMissions)
+                return (Mission.Current ?? Mission) == null;
+
+            if (!_missionExclusionCached)
+            {
+                _missionExcluded = IsExcludedMission(Mission.Current ?? Mission);
+                _missionExclusionCached = true;
+            }
+
+            return _missionExcluded;
         }
 
         private void CheckAndAssignCaptains()
@@ -287,6 +302,26 @@ namespace BannerlordSmartSuite.SmartCaptain
             }
 
             SuiteLogger.DebugLog($"Mission fallback assigned {matched.Count} captain(s).");
+
+            if (matched.Count > 0)
+            {
+                SuiteDiagnostics.Record(
+                    "SmartCaptain",
+                    $"Fallback assigned {matched.Count} formation captain(s)",
+                    $"Formations evaluated: {targetFormations.Count}");
+
+                if (Settings.Instance.ShowCaptainAssignmentSummary)
+                {
+                    try
+                    {
+                        string summary = SuiteLocalization.Select(
+                            $"[Smart Captain] Assigned {matched.Count} formation captain(s).",
+                            $"[Smart Captain] {matched.Count} formasyon komutanı atandı.");
+                        InformationManager.DisplayMessage(new InformationMessage(summary, Color.FromUint(0xFF8CE68C)));
+                    }
+                    catch { }
+                }
+            }
         }
 
         private void ApplyDismountInfantryCaptains()
@@ -329,7 +364,10 @@ namespace BannerlordSmartSuite.SmartCaptain
                 if (mount != null)
                 {
                     agent.Mount(null);
-                    mount.FadeOut(false, true);
+                    if (Settings.Instance.FadeOutDismountedCaptainMounts)
+                    {
+                        mount.FadeOut(false, true);
+                    }
                 }
             }
             catch (Exception ex)

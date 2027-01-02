@@ -60,5 +60,36 @@ namespace BannerlordSmartSuite.Tests
             int horsesIdx = report.IndexOf("Bought horses", StringComparison.Ordinal);
             Assert.True(soldIdx >= 0 && foodIdx > soldIdx && horsesIdx > foodIdx);
         }
+
+        [Fact]
+        public void FormatReport_BackwardClockJump_PreservesRecordingOrderViaSequence()
+        {
+            var entries = new[]
+            {
+                new DiagnosticEntry(new DateTime(2026, 1, 1, 14, 0, 0), "SmartSteward", "Second entry", string.Empty, sequence: 2),
+                new DiagnosticEntry(new DateTime(2026, 1, 1, 15, 0, 0), "SmartSteward", "First entry", string.Empty, sequence: 1)
+            };
+
+            string report = DiagnosticsFormatter.FormatReport(entries, turkish: false);
+
+            int firstIdx = report.IndexOf("First entry", StringComparison.Ordinal);
+            int secondIdx = report.IndexOf("Second entry", StringComparison.Ordinal);
+            Assert.True(firstIdx >= 0 && secondIdx > firstIdx);
+        }
+
+        [Fact]
+        public void FormatReport_MultiLineDetail_IndentsAllLines()
+        {
+            var entries = new[]
+            {
+                new DiagnosticEntry(new DateTime(2026, 1, 1, 14, 30, 0), "SmartCaptain", "Assigned", "Line 1\nLine 2\r\nLine 3", sequence: 1)
+            };
+
+            string report = DiagnosticsFormatter.FormatReport(entries, turkish: false);
+
+            Assert.Contains("  Line 1", report);
+            Assert.Contains("  Line 2", report);
+            Assert.Contains("  Line 3", report);
+        }
     }
 }

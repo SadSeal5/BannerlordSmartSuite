@@ -1,10 +1,15 @@
-﻿using TaleWorlds.CampaignSystem;
+using System;
+using System.Collections.Generic;
+using TaleWorlds.CampaignSystem;
 using TaleWorlds.Core;
 
 namespace BannerlordSmartSuite.SmartTroop
 {
     public static class TroopClassifier
     {
+        private static WeakReference<Campaign> _cachedCampaignRef;
+        private static Dictionary<CharacterObject, TroopRole> _cache = new Dictionary<CharacterObject, TroopRole>();
+
         public static TroopRole Classify(CharacterObject troop)
         {
             if (troop == null)
@@ -12,6 +17,32 @@ namespace BannerlordSmartSuite.SmartTroop
                 return TroopRole.Unknown;
             }
 
+            Campaign current = Campaign.Current;
+            if (current != null)
+            {
+                if (_cachedCampaignRef == null
+                    || !_cachedCampaignRef.TryGetTarget(out Campaign cached)
+                    || cached != current)
+                {
+                    _cachedCampaignRef = new WeakReference<Campaign>(current);
+                    _cache = new Dictionary<CharacterObject, TroopRole>();
+                }
+                else if (_cache.TryGetValue(troop, out TroopRole cachedRole))
+                {
+                    return cachedRole;
+                }
+            }
+
+            TroopRole role = ComputeRole(troop);
+            if (current != null)
+            {
+                _cache[troop] = role;
+            }
+            return role;
+        }
+
+        private static TroopRole ComputeRole(CharacterObject troop)
+        {
             if (troop.IsMounted)
             {
                 if (troop.IsRanged)

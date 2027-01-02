@@ -250,6 +250,10 @@ namespace BannerlordSmartSuite.SmartCaptain
                 try
                 {
                     TroopUsageFlags flags = GetTroopUsageFlags(mappedClass);
+                    if (isDismountedBattle && (flags & TroopUsageFlags.Mounted) != 0)
+                    {
+                        flags = (flags & ~TroopUsageFlags.Mounted) | TroopUsageFlags.OnFoot;
+                    }
                     BattleCaptainModel captainModel = Campaign.Current?.Models?.BattleCaptainModel;
                     if (captainModel == null && MissionGameModels.Current != null)
                     {
@@ -406,6 +410,10 @@ namespace BannerlordSmartSuite.SmartCaptain
                         }
                     }
                 }
+
+                // Active agents are authoritative: if they dropped/lost their ranged weapon, do not fall back to spawn/campaign gear.
+                if (agent.IsActive())
+                    return false;
 
                 if (agent.SpawnEquipment != null)
                 {

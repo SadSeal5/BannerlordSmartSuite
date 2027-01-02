@@ -45,7 +45,7 @@ namespace BannerlordSmartSuite.SmartTroop
             }
 
             // Never change the roster of a party that is still in a battle: the battle tracks its troops by type.
-            if (party.MapEvent != null)
+            if (party.MapEvent != null || party.IsDisbanding || (party.CurrentSettlement != null && (party.CurrentSettlement.IsUnderSiege || party.CurrentSettlement.SiegeEvent != null)))
                 return;
 
             Clan playerClan = CampaignSafe.PlayerClan;
@@ -65,7 +65,11 @@ namespace BannerlordSmartSuite.SmartTroop
 
         private void OnMissionEnded(IMission mission)
         {
-            if (Settings.Instance.ModEnabled && Settings.Instance.SmartTroopUpgradeEnabled)
+            if (!Settings.Instance.ModEnabled || !Settings.Instance.SmartTroopUpgradeEnabled)
+                return;
+
+            if (mission is TaleWorlds.MountAndBlade.Mission m &&
+                (m.IsFieldBattle || m.IsSiegeBattle || m.IsNavalBattle || m.IsNavalRaidBattle || m.CombatType == TaleWorlds.MountAndBlade.Mission.MissionCombatType.Combat))
             {
                 _upgradeAfterBattlePending = true;
             }
@@ -92,6 +96,7 @@ namespace BannerlordSmartSuite.SmartTroop
 
         private void OnGameLoaded(CampaignGameStarter starter)
         {
+            _upgradeAfterBattlePending = false;
             if (Settings.Instance.ModEnabled && Settings.Instance.SmartTroopUpgradeEnabled)
             {
                 TroopUpgradeManager.RunUpgrade();
@@ -112,17 +117,24 @@ namespace BannerlordSmartSuite.SmartTroop
 
             TryRunPendingBattleUpgrade();
 
+            if (!Input.IsKeyPressed(InputKey.U))
+                return;
+
             bool ctrlDown = Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl);
             bool shiftDown = Input.IsKeyDown(InputKey.LeftShift) || Input.IsKeyDown(InputKey.RightShift);
-            if (ctrlDown && shiftDown && Input.IsKeyPressed(InputKey.U))
-            {
-                int upgraded = TroopUpgradeManager.RunUpgrade(showSummary: false);
-                SuiteLogger.DebugLog($"Manual upgrade hotkey triggered: {upgraded} troop(s) upgraded.");
-                string message = SuiteLocalization.Select(
-                    $"[Smart Troop Upgrade] Manual upgrade processed: {upgraded} troop(s) upgraded.",
-                    $"[Akıllı Birlik Terfi] Manuel terfi tamamlandı: {upgraded} birlik terfi ettirildi.");
-                InformationManager.DisplayMessage(new InformationMessage(message));
-            }
+            if (!ctrlDown || !shiftDown)
+                return;
+
+            MobileParty mainParty = MobileParty.MainParty;
+            if (mainParty == null || mainParty.MapEvent != null || PlayerEncounter.Current != null)
+                return;
+
+            int upgraded = TroopUpgradeManager.RunUpgrade(showSummary: false);
+            SuiteLogger.DebugLog($"Manual upgrade hotkey triggered: {upgraded} troop(s) upgraded.");
+            string message = SuiteLocalization.Select(
+                $"[Smart Troop Upgrade] Manual upgrade processed: {upgraded} troop(s) upgraded.",
+                $"[Akıllı Birlik Terfi] Manuel terfi tamamlandı: {upgraded} birlik terfi ettirildi.");
+            InformationManager.DisplayMessage(new InformationMessage(message));
         }
     }
 }

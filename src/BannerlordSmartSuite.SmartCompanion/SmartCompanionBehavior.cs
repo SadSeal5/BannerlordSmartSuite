@@ -47,6 +47,7 @@ namespace BannerlordSmartSuite.SmartCompanion
 
         private void OnGameLoaded(CampaignGameStarter starter)
         {
+            _processAfterBattlePending = false;
             ProcessAllEligibleCompanions();
         }
 
@@ -79,8 +80,15 @@ namespace BannerlordSmartSuite.SmartCompanion
                 return;
             }
 
+            MobileParty mainParty = MobileParty.MainParty;
+            if (mainParty != null && (mainParty.MapEvent != null || PlayerEncounter.Current != null))
+            {
+                _processAfterBattlePending = true;
+                return;
+            }
+
             Clan playerClan = CampaignSafe.PlayerClan;
-            if (playerClan == null || !IsEligibleCompanion(hero) ||
+            if (playerClan == null || !IsEligibleCompanion(hero, playerClan, settings.ApplyCompanionToClanFamily) ||
                 (hero.Clan != playerClan && hero.CompanionOf != playerClan))
             {
                 return;
@@ -179,54 +187,65 @@ namespace BannerlordSmartSuite.SmartCompanion
                 var seen = new HashSet<Hero>();
                 var heroes = new List<Hero>();
 
-                if (playerClan.Heroes != null)
-                {
-                    foreach (Hero hero in playerClan.Heroes)
-                    {
-                        if (hero != null && seen.Add(hero))
-                        {
-                            heroes.Add(hero);
-                        }
-                    }
-                }
-
-                if (playerClan.Companions != null)
-                {
-                    foreach (Hero companion in playerClan.Companions)
-                    {
-                        if (companion != null && seen.Add(companion))
-                        {
-                            heroes.Add(companion);
-                        }
-                    }
-                }
-
-                foreach (Hero hero in heroes)
-                {
-                    if (!IsEligibleCompanion(hero))
-                    {
-                        continue;
-                    }
-
-                    ProcessCompanion(hero, settings, lockedIds);
-                }
-            }
-            catch (Exception ex)
+            bool includeFamily = settings.ApplyCompanionToClanFamily;
+            if (includeFamily && playerClan.Heroes != null)
             {
-                SuiteLogger.Error("[SmartCompanion] Error processing eligible companions:", ex);
+                foreach (Hero hero in playerClan.Heroes)
+                {
+                    if (hero != null && seen.Add(hero))
+                    {
+                        heroes.Add(hero);
+                    }
+                }
+            }
+
+            if (playerClan.Companions != null)
+            {
+                foreach (Hero companion in playerClan.Companions)
+                {
+                    if (companion != null && seen.Add(companion))
+                    {
+                        heroes.Add(companion);
+                    }
+                }
+            }
+
+            foreach (Hero hero in heroes)
+            {
+                if (!IsEligibleCompanion(hero, playerClan, includeFamily))
+                {
+                    continue;
+                }
+
+                ProcessCompanion(hero, settings, lockedIds);
             }
         }
-
-        private static bool IsEligibleCompanion(Hero hero)
+        catch (Exception ex)
         {
-            return hero != null &&
-                   hero != Hero.MainHero &&
-                   hero.IsAlive &&
-                   !hero.IsChild &&
-                   !hero.IsPrisoner &&
-                   MobileParty.MainParty != null &&
-                   hero.PartyBelongedTo == MobileParty.MainParty;
+            SuiteLogger.Error("[SmartCompanion] Error processing eligible companions:", ex);
         }
+    }
+
+    private static bool IsEligibleCompanion(Hero hero, Clan playerClan = null, bool includeFamily = true)
+    {
+        if (hero == null ||
+            hero == Hero.MainHero ||
+            !hero.IsAlive ||
+            hero.IsChild ||
+            hero.IsPrisoner ||
+            MobileParty.MainParty == null ||
+            hero.PartyBelongedTo != MobileParty.MainParty)
+        {
+            return false;
+        }
+
+        if (!includeFamily && playerClan != null && hero.CompanionOf != playerClan)
+        {
+            return false;
+        }
+
+        return true;
+    }
 
         private static void ProcessCompanion(Hero hero, Settings settings, HashSet<string> lockedIds)
         {

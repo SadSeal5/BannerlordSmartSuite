@@ -30,8 +30,10 @@ namespace BannerlordSmartSuite.SmartCaptain
                 if (Settings.Instance.RequirePlayerGeneral && !__instance.IsPlayerGeneral)
                     return;
 
-                OrderOfBattleRanThisMission = true;
-                RunSmartCaptainAutoAssign(__instance);
+                if (RunSmartCaptainAutoAssign(__instance))
+                {
+                    OrderOfBattleRanThisMission = true;
+                }
             }
             catch (Exception ex)
             {
@@ -39,9 +41,9 @@ namespace BannerlordSmartSuite.SmartCaptain
             }
         }
 
-        public static void RunSmartCaptainAutoAssign(OrderOfBattleVM vm)
+        public static bool RunSmartCaptainAutoAssign(OrderOfBattleVM vm)
         {
-            if (vm == null) return;
+            if (vm == null) return false;
 
             var formations = new List<OrderOfBattleFormationItemVM>();
             if (vm.FormationsFirstHalf != null)
@@ -61,27 +63,28 @@ namespace BannerlordSmartSuite.SmartCaptain
                 }
             }
 
-            if (formations.Count == 0) return;
+            if (formations.Count == 0) return false;
 
             var allHeroes = new List<OrderOfBattleHeroItemVM>();
+            var seenHeroes = new HashSet<OrderOfBattleHeroItemVM>();
             if (vm.UnassignedHeroes != null)
             {
                 foreach (var h in vm.UnassignedHeroes)
                 {
-                    if (h != null && !allHeroes.Contains(h))
+                    if (h != null && seenHeroes.Add(h))
                         allHeroes.Add(h);
                 }
             }
             foreach (var f in formations)
             {
-                if (f.Captain != null && !allHeroes.Contains(f.Captain))
+                if (f.Captain != null && seenHeroes.Add(f.Captain))
                     allHeroes.Add(f.Captain);
 
                 if (f.HeroTroops != null)
                 {
                     foreach (var h in f.HeroTroops)
                     {
-                        if (h != null && !allHeroes.Contains(h))
+                        if (h != null && seenHeroes.Add(h))
                             allHeroes.Add(h);
                     }
                 }
@@ -94,14 +97,14 @@ namespace BannerlordSmartSuite.SmartCaptain
                 {
                     foreach (var h in allHeroesField)
                     {
-                        if (h != null && !allHeroes.Contains(h))
+                        if (h != null && seenHeroes.Add(h))
                             allHeroes.Add(h);
                     }
                 }
             }
             catch { }
 
-            if (allHeroes.Count == 0) return;
+            if (allHeroes.Count == 0) return false;
 
             var matched = FormationMatcher.MatchOrderOfBattle(allHeroes, formations);
             foreach (var kvp in matched)
@@ -131,6 +134,8 @@ namespace BannerlordSmartSuite.SmartCaptain
                     $"[Smart Captain] {matched.Count} formasyon komutanı atandı.");
                 InformationManager.DisplayMessage(new InformationMessage(summary, Color.FromUint(0xFF8CE68C)));
             }
+
+            return true;
         }
 
         public static void AssignCaptainSafe(OrderOfBattleVM vm, OrderOfBattleFormationItemVM formationItem, OrderOfBattleHeroItemVM heroItem)
@@ -150,7 +155,7 @@ namespace BannerlordSmartSuite.SmartCaptain
                 {
                     heroItem.CurrentAssignedFormationItem.UnassignCaptain();
                 }
-                else if (heroItem.IsAssignedToAFormation && heroItem.CurrentAssignedFormationItem != null && heroItem.CurrentAssignedFormationItem != formationItem)
+                else if (heroItem.IsAssignedToAFormation && heroItem.CurrentAssignedFormationItem != null)
                 {
                     heroItem.CurrentAssignedFormationItem.RemoveHeroTroop(heroItem);
                 }
@@ -247,8 +252,10 @@ namespace BannerlordSmartSuite.SmartCaptain
                 if (Settings.Instance.RequirePlayerGeneral && !__instance.IsPlayerGeneral)
                     return;
 
-                OrderOfBattlePatch.OrderOfBattleRanThisMission = true;
-                OrderOfBattlePatch.RunSmartCaptainAutoAssign(__instance);
+                if (OrderOfBattlePatch.RunSmartCaptainAutoAssign(__instance))
+                {
+                    OrderOfBattlePatch.OrderOfBattleRanThisMission = true;
+                }
             }
             catch (Exception ex)
             {

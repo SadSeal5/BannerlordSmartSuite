@@ -51,6 +51,11 @@ namespace BannerlordSmartSuite.AutoSettlement
                 return isPaused ? RebellionPauseAction.Resume : RebellionPauseAction.Normal;
             }
 
+            if (float.IsNaN(loyalty))
+            {
+                return isPaused ? RebellionPauseAction.Hold : RebellionPauseAction.Normal;
+            }
+
             if (loyalty < PauseBelowLoyalty)
             {
                 return RebellionPauseAction.Pause;
@@ -191,7 +196,7 @@ namespace BannerlordSmartSuite.AutoSettlement
             return store;
         }
 
-        private static bool IsValidId(string id)
+        internal static bool IsValidId(string id)
         {
             return !string.IsNullOrEmpty(id)
                 && id.IndexOf(EntrySeparator) < 0

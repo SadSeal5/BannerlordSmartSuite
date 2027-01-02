@@ -178,7 +178,7 @@ namespace BannerlordSmartSuite.AutoDualPerks
                                 $"[Auto Dual Perks] {hero.Name} için eş beceri avantajı '{altPerk.Name}' açıldı.");
                             InformationManager.DisplayMessage(new InformationMessage(
                                 message,
-                                Color.FromUint(0x40E0D0FF)));
+                                Color.FromUint(0xFF40E0D0)));
                         }
                     }
                 }

@@ -22,6 +22,13 @@
     <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartSteward\BannerlordSmartSuite.SmartSteward.csproj" />
     <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartCompanion\BannerlordSmartSuite.SmartCompanion.csproj" />
     <ProjectReference Include="..\..\src\BannerlordSmartSuite.Diagnostics\BannerlordSmartSuite.Diagnostics.csproj" />
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartSmithing\BannerlordSmartSuite.SmartSmithing.csproj" />
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartTrade\BannerlordSmartSuite.SmartTrade.csproj" />
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartGarrison\BannerlordSmartSuite.SmartGarrison.csproj" />
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartDiplomacy\BannerlordSmartSuite.SmartDiplomacy.csproj" />
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartArena\BannerlordSmartSuite.SmartArena.csproj" />
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartRecruit\BannerlordSmartSuite.SmartRecruit.csproj" />
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartLogistics\BannerlordSmartSuite.SmartLogistics.csproj" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(CiPureTestsOnly)' == 'true'">
@@ -35,5 +42,12 @@
     <Compile Include="..\..\src\BannerlordSmartSuite.SmartSteward\StewardPlanner.cs" Link="PureSources\StewardPlanner.cs" />
     <Compile Include="..\..\src\BannerlordSmartSuite.SmartCompanion\CompanionOptimizer.cs" Link="PureSources\CompanionOptimizer.cs" />
     <Compile Include="..\..\src\BannerlordSmartSuite.Diagnostics\DiagnosticsFormatter.cs" Link="PureSources\DiagnosticsFormatter.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.SmartSmithing\SmithingPlanner.cs" Link="PureSources\SmithingPlanner.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.SmartTrade\TradeEvaluator.cs" Link="PureSources\TradeEvaluator.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.SmartGarrison\GarrisonPlanner.cs" Link="PureSources\GarrisonPlanner.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.SmartDiplomacy\DiplomacyEvaluator.cs" Link="PureSources\DiplomacyEvaluator.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.SmartArena\ArenaEvaluator.cs" Link="PureSources\ArenaEvaluator.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.SmartRecruit\RecruitPlanner.cs" Link="PureSources\RecruitPlanner.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.SmartLogistics\LogisticsEvaluator.cs" Link="PureSources\LogisticsEvaluator.cs" />
   </ItemGroup>
 </Project>

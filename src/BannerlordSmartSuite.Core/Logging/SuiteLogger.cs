@@ -17,11 +17,26 @@ namespace BannerlordSmartSuite.Core.Logging
             catch { }
         }
 
+        public static bool IsDebugEnabled
+        {
+            get
+            {
+                try
+                {
+                    return Settings.Instance != null && Settings.Instance.DebugLogging;
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+        }
+
         public static void DebugLog(string message)
         {
             try
             {
-                if (Settings.Instance.DebugLogging)
+                if (IsDebugEnabled)
                 {
                     Debug.Print(LogPrefix + "[DEBUG] " + message);
                 }
