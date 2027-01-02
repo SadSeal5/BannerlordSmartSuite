@@ -35,7 +35,8 @@ namespace BannerlordSmartSuite.Core.Plugins
                 ["BannerlordSmartSuite.SmartDiplomacy"] = s => s.ModEnabled && s.SmartDiplomacyEnabled,
                 ["BannerlordSmartSuite.SmartArena"] = s => s.ModEnabled && s.SmartArenaEnabled,
                 ["BannerlordSmartSuite.SmartRecruit"] = s => s.ModEnabled && s.SmartRecruitEnabled,
-                ["BannerlordSmartSuite.SmartLogistics"] = s => s.ModEnabled && s.SmartLogisticsEnabled
+                ["BannerlordSmartSuite.SmartLogistics"] = s => s.ModEnabled && s.SmartLogisticsEnabled,
+                ["BannerlordSmartSuite.SmartLoadout"] = s => s.ModEnabled && s.SmartLoadoutEnabled
             };
 
         private readonly object _sync = new object();

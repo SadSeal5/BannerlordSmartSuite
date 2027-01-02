@@ -578,5 +578,37 @@ namespace BannerlordSmartSuite.Core.Config
         public int LogisticsAlertCooldownDays { get; set; } = 2;
 
         #endregion
+
+        #region 16. Smart Loadout
+
+        [SettingPropertyBool("Smart Loadout Enabled", Order = 0, RequireRestart = false, HintText = "Adds an auto-equip button (and Ctrl + Shift + L hotkey) to the Inventory screen to equip best armor, mount, and weapons for the hero's captain role.")]
+        [SettingPropertyGroup("16. Smart Loadout")]
+        public bool SmartLoadoutEnabled { get; set; } = true;
+
+        [SettingPropertyDropdown("Loadout Role Focus", Order = 1, RequireRestart = false, HintText = "Override automatic captain-role detection when using the Inventory Smart Loadout button.")]
+        [SettingPropertyGroup("16. Smart Loadout")]
+        public Dropdown<string> SmartLoadoutRoleFocus { get; set; } = new Dropdown<string>(new string[] { "Auto (Best Role)", "Shield Infantry", "Shock Infantry", "Archer", "Crossbow", "Cavalry", "Horse Archer", "Governor / Steward" }, 0);
+
+        [SettingPropertyBool("Equip Role Weapons", Order = 2, RequireRestart = false, HintText = "Also equip best matching weapons, shield, and ammo for the hero's captain role.")]
+        [SettingPropertyGroup("16. Smart Loadout")]
+        public bool SmartLoadoutEquipWeapons { get; set; } = true;
+
+        [SettingPropertyBool("Equip Mount And Harness", Order = 3, RequireRestart = false, HintText = "Equip best mount and matching harness for mounted captain roles (or upgrade existing mount).")]
+        [SettingPropertyGroup("16. Smart Loadout")]
+        public bool SmartLoadoutEquipMount { get; set; } = true;
+
+        [SettingPropertyBool("Respect Horse Reserve", Order = 4, RequireRestart = false, HintText = "Do not pull a mount from inventory if horse count is at or below Smart Troop's Minimum Horse Reserve.")]
+        [SettingPropertyGroup("16. Smart Loadout")]
+        public bool SmartLoadoutRespectHorseReserve { get; set; } = true;
+
+        [SettingPropertyBool("Skip Crafted Weapons", Order = 5, RequireRestart = false, HintText = "Ignore player-crafted weapons when choosing Smart Loadout weapons.")]
+        [SettingPropertyGroup("16. Smart Loadout")]
+        public bool SmartLoadoutSkipCraftedWeapons { get; set; } = false;
+
+        [SettingPropertyBool("Loadout Notifications Enabled", Order = 6, RequireRestart = false, HintText = "Display a summary notification after applying Smart Loadout.")]
+        [SettingPropertyGroup("16. Smart Loadout")]
+        public bool SmartLoadoutNotificationsEnabled { get; set; } = true;
+
+        #endregion
     }
 }

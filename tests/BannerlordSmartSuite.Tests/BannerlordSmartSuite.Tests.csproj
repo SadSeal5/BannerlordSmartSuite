@@ -29,6 +29,7 @@
     <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartArena\BannerlordSmartSuite.SmartArena.csproj" />
     <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartRecruit\BannerlordSmartSuite.SmartRecruit.csproj" />
     <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartLogistics\BannerlordSmartSuite.SmartLogistics.csproj" />
+    <ProjectReference Include="..\..\src\BannerlordSmartSuite.SmartLoadout\BannerlordSmartSuite.SmartLoadout.csproj" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(CiPureTestsOnly)' == 'true'">
@@ -49,5 +50,6 @@
     <Compile Include="..\..\src\BannerlordSmartSuite.SmartArena\ArenaEvaluator.cs" Link="PureSources\ArenaEvaluator.cs" />
     <Compile Include="..\..\src\BannerlordSmartSuite.SmartRecruit\RecruitPlanner.cs" Link="PureSources\RecruitPlanner.cs" />
     <Compile Include="..\..\src\BannerlordSmartSuite.SmartLogistics\LogisticsEvaluator.cs" Link="PureSources\LogisticsEvaluator.cs" />
+    <Compile Include="..\..\src\BannerlordSmartSuite.SmartLoadout\LoadoutOptimizer.cs" Link="PureSources\LoadoutOptimizer.cs" />
   </ItemGroup>
 </Project>

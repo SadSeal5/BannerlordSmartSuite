@@ -1,4 +1,4 @@
-# Bannerlord Smart Suite (`v1.6.0`)
+# Bannerlord Smart Suite (`v1.7.0`)
 
 A modular, plugin-based quality-of-life suite for **Mount & Blade II: Bannerlord**, configurable in-game via **MCM v5 (Mod Configuration Menu)** with automatic English and Turkish localization (`Auto`, `English`, `Türkçe`). Disabled modules are **never loaded into memory, never patched with Harmony, and never register campaign or mission behaviors**.
 
@@ -17,6 +17,7 @@ A modular, plugin-based quality-of-life suite for **Mount & Blade II: Bannerlord
 13. **Smart Arena**: Active tournament and prize value notifications on town entry.
 14. **Smart Recruit**: Automated noble/culture-aware volunteer recruiting with gold and party-size reserves.
 15. **Smart Logistics**: Cooldown-throttled alerts for food runway, wounded ratio, morale, overburdened state, and gold runway.
+16. **Smart Loadout**: Adds a role-aware auto-equip button (and `Ctrl + Shift + L` hotkey) to the Inventory screen to equip best armor, mount/harness, and captain-role weapons via `InventoryLogic`.
 
 ---
 

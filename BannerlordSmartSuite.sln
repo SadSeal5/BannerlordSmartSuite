@@ -41,6 +41,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BannerlordSmartSuite.SmartR
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BannerlordSmartSuite.SmartLogistics", "src\BannerlordSmartSuite.SmartLogistics\BannerlordSmartSuite.SmartLogistics.csproj", "{D26F8383-4408-41A0-98B8-30099FF20374}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BannerlordSmartSuite.SmartLoadout", "src\BannerlordSmartSuite.SmartLoadout\BannerlordSmartSuite.SmartLoadout.csproj", "{1F8829C0-64FF-4DDF-A02F-841FCCBDE652}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -255,6 +257,18 @@ Global
 		{D26F8383-4408-41A0-98B8-30099FF20374}.Release|x64.Build.0 = Release|Any CPU
 		{D26F8383-4408-41A0-98B8-30099FF20374}.Release|x86.ActiveCfg = Release|Any CPU
 		{D26F8383-4408-41A0-98B8-30099FF20374}.Release|x86.Build.0 = Release|Any CPU
+		{1F8829C0-64FF-4DDF-A02F-841FCCBDE652}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1F8829C0-64FF-4DDF-A02F-841FCCBDE652}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1F8829C0-64FF-4DDF-A02F-841FCCBDE652}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{1F8829C0-64FF-4DDF-A02F-841FCCBDE652}.Debug|x64.Build.0 = Debug|Any CPU
+		{1F8829C0-64FF-4DDF-A02F-841FCCBDE652}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{1F8829C0-64FF-4DDF-A02F-841FCCBDE652}.Debug|x86.Build.0 = Debug|Any CPU
+		{1F8829C0-64FF-4DDF-A02F-841FCCBDE652}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1F8829C0-64FF-4DDF-A02F-841FCCBDE652}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1F8829C0-64FF-4DDF-A02F-841FCCBDE652}.Release|x64.ActiveCfg = Release|Any CPU
+		{1F8829C0-64FF-4DDF-A02F-841FCCBDE652}.Release|x64.Build.0 = Release|Any CPU
+		{1F8829C0-64FF-4DDF-A02F-841FCCBDE652}.Release|x86.ActiveCfg = Release|Any CPU
+		{1F8829C0-64FF-4DDF-A02F-841FCCBDE652}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -277,5 +291,6 @@ Global
 		{D34F2433-6E6E-4AA5-8280-8AEF207CB1C4} = {BBC3DE4C-8730-43AD-9959-75E22B607E25}
 		{A62FE567-16C9-4EF2-B911-0E4F4E476CB0} = {BBC3DE4C-8730-43AD-9959-75E22B607E25}
 		{D26F8383-4408-41A0-98B8-30099FF20374} = {BBC3DE4C-8730-43AD-9959-75E22B607E25}
+		{1F8829C0-64FF-4DDF-A02F-841FCCBDE652} = {BBC3DE4C-8730-43AD-9959-75E22B607E25}
 	EndGlobalSection
 EndGlobal
